@@ -109,7 +109,7 @@ The API has no authentication. Run it on a private network.
 | `PATCH` | `/feature_value/:id` | Change a value |
 | `GET` | `/split` | Get the value for an identity |
 
-Every response has an `error` object. `code` is 0 on success, with HTTP status 200. Code 7 returns HTTP status 404, all other handled errors return 400:
+Every response has an `error` object. `code` is 0 on success, with HTTP status 200. Codes 7 and 8 return HTTP status 404, code 9 returns 500, and all other errors return 400:
 
 | Code | Meaning |
 | --- | --- |
@@ -121,6 +121,8 @@ Every response has an `error` object. `code` is 0 on success, with HTTP status 2
 | 5 | Feature name is empty |
 | 6 | Feature key is empty |
 | 7 | The feature does not have this value |
+| 8 | Feature or namespace not found |
+| 9 | Internal error, for example the database is down or took longer than 500 ms. The details are in the log. |
 
 ### `POST /feature`
 
@@ -136,6 +138,8 @@ See the [quick start](#quick-start) for a full example.
 | `feature_values[].traffic` | yes | 0 to 1000 |
 | `feature_values[].whitelist` | no | Identities that always get this value |
 | `feature_values[].default` | one value | Mark exactly one value with `true` |
+
+Names, keys, namespaces and values can have up to 255 characters. As JSON, a blacklist can have up to 2000 characters and a whitelist up to 20000. Characters outside the Unicode BMP, such as most emoji, are not supported. IDs and times in the request are ignored.
 
 An identity can be in only one list of a feature: the blacklist or one of the whitelists. This rule also applies when you change a feature or its values.
 
@@ -183,7 +187,7 @@ No body. Response:
 
 ### `GET /features`
 
-All filters are optional, but the body is not: send `{}` to list everything. `name` and `key` match any part of the text, `namespace` must match exactly.
+All filters are optional, but the body is not: send `{}` to list everything. `name` and `key` match any part of the text and ignore case, `namespace` must match exactly.
 
 ```json
 {"ids": [21], "name": "demo", "key": "demo", "namespace": "demo", "valid": true}
@@ -209,7 +213,7 @@ Send only the fields you want to change. Fields you leave out stay as they are.
 {"error":{"code":0,"reason":""}}
 ```
 
-While a feature is off, `GET /split` does not find it and returns status 400 if you ask for it by ID. Your application needs its own fallback for that case.
+While a feature is off, `GET /split` does not find it and returns status 404 if you ask for it by ID. Your application needs its own fallback for that case.
 
 `key` and `namespace` can not be changed: a request with a different key or namespace returns an error. To change values, use `PATCH /feature_value/:id`; `feature_values` is ignored here.
 

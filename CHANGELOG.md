@@ -4,6 +4,26 @@ This file follows the format of [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-26
+
+### Fixed
+
+- `POST /feature` ignores IDs and times in the request. Before, an `id` inside `feature_values` could take a value away from another feature.
+- Parallel requests can no longer get past a check together, for example push the total traffic over 1000. Each change to a feature now locks it.
+- ID 0 returns 404. Before, `GET /feature/0` returned the first feature, and `POST /feature_value` with `feature_id` 0 stored a value without a feature.
+- Values are always loaded in the same order, so the hash buckets of a value can not depend on how MySQL runs the query.
+- `GET /features`: `%` and `_` in `name` and `key` only match themselves, `namespace` no longer ignores case, and text with an emoji returns an empty list instead of an error.
+- Text that does not fit in the database returns 400 with a clear message instead of a database error.
+- The service exits with an error if it can not listen on its port (before, it exited with code 0 and no log), and logs a clear message if the config file has no `database` (before, it crashed).
+- `script/start.sh` uses the version from `-v`, and the latest archive if there are several.
+
+### Changed
+
+- An unknown feature or namespace returns 404 with the new error code 8. Before, it was 400 with code 1. This includes `GET /split`, also for a feature that is turned off.
+- Database errors return 500 with the new error code 9 and the reason "internal error". Before, they returned 400 with the database message. The message is now only in the log.
+- `POST /feature` with an empty `namespace` returns 400. Such a feature could never be used, because `GET /split` needs a namespace.
+- API calls that wait for the database for more than 500 ms return 500. This limit was already in the code but had no effect. `GET /split` does not use the database.
+
 ## [0.1.2] - 2026-12-26
 
 ### Fixed
@@ -76,7 +96,8 @@ First tagged release.
 
 - The old `docker/` directory and the editor settings in `.vscode/`.
 
-[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/qingyangcx/feature-flag/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/qingyangcx/feature-flag/releases/tag/v0.1.0
