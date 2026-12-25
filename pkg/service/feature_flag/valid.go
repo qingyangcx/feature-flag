@@ -33,7 +33,7 @@ func ValidateFeatureCreate(feature *model.Feature) model.Error {
 		return model.Error{Code: constant.LackDefaultFeatureValue, Reason: "need mark one feature value default"}
 	}
 	if trafficSum > constant.TotalTraffic {
-		return model.Error{Code: constant.TrafficOverflow, Reason: fmt.Sprintf("total traffic=%d exceeds limit=%d", trafficSum, constant.TrafficOverflow)}
+		return model.Error{Code: constant.TrafficOverflow, Reason: fmt.Sprintf("total traffic=%d exceeds limit=%d", trafficSum, constant.TotalTraffic)}
 	}
 	return model.Error{Code: constant.OK}
 }
