@@ -1,7 +1,10 @@
 package feature_flag
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/qingyangcx/feature-flag/pkg/constant"
 	"github.com/qingyangcx/feature-flag/pkg/model"
@@ -14,6 +17,17 @@ func ValidateFeatureCreate(feature *model.Feature) model.Error {
 	if feature.Key == "" {
 		return model.Error{Code: constant.FeatureKeyEmpty, Reason: "feature key empty"}
 	}
+	if feature.Namespace == "" {
+		return model.Error{Code: constant.Error, Reason: "feature namespace empty"}
+	}
+	for _, text := range [][2]string{{"feature name", feature.Name}, {"feature key", feature.Key}, {"feature namespace", feature.Namespace}} {
+		if errModel := validateText(text[0], text[1]); errModel.Code != constant.OK {
+			return errModel
+		}
+	}
+	if errModel := validateList("blacklist", feature.Blacklist, constant.MaxBlacklistLength); errModel.Code != constant.OK {
+		return errModel
+	}
 	if len(feature.FeatureValues) == 0 {
 		return model.Error{Code: constant.FeatureValueNotExist, Reason: "feature values not exist"}
 	}
@@ -25,6 +39,9 @@ func ValidateFeatureCreate(feature *model.Feature) model.Error {
 			return model.Error{Code: constant.Error, Reason: "feature value is null"}
 		}
 		if errModel := validateValueTraffic(value); errModel.Code != constant.OK {
+			return errModel
+		}
+		if errModel := validateValueText(value); errModel.Code != constant.OK {
 			return errModel
 		}
 		if _, ok := seen[value.Value]; ok {
@@ -69,6 +86,9 @@ func ValidateValue(featureValue *model.FeatureValue, feature *model.Feature) mod
 	if featureValue == nil || feature == nil {
 		return model.Error{Code: constant.Error, Reason: "invalid feature"}
 	}
+	if errModel := validateText("feature value", featureValue.Value); errModel.Code != constant.OK {
+		return errModel
+	}
 	for _, value := range otherValues(featureValue, feature) {
 		if value.Value == featureValue.Value {
 			return duplicateValueError(value.Value)
@@ -82,6 +102,9 @@ func ValidateWhitelist(featureValue *model.FeatureValue, feature *model.Feature)
 	if featureValue == nil || feature == nil {
 		return model.Error{Code: constant.Error, Reason: "invalid feature"}
 	}
+	if errModel := validateList("whitelist", featureValue.Whitelist, constant.MaxWhitelistLength); errModel.Code != constant.OK {
+		return errModel
+	}
 	return validateWhitelistConflict(featureValue.Whitelist, feature.Blacklist, otherValues(featureValue, feature))
 }
 
@@ -89,6 +112,9 @@ func ValidateWhitelist(featureValue *model.FeatureValue, feature *model.Feature)
 func ValidateBlacklist(blacklist []string, feature *model.Feature) model.Error {
 	if feature == nil {
 		return model.Error{Code: constant.Error, Reason: "invalid feature"}
+	}
+	if errModel := validateList("blacklist", blacklist, constant.MaxBlacklistLength); errModel.Code != constant.OK {
+		return errModel
 	}
 	for _, value := range feature.FeatureValues {
 		if errModel := validateWhitelistConflict(value.Whitelist, blacklist, nil); errModel.Code != constant.OK {
@@ -105,6 +131,9 @@ func ValidateFeatureValueCreate(feature *model.Feature, featureValue *model.Feat
 	if errModel := validateValueTraffic(featureValue); errModel.Code != constant.OK {
 		return errModel
 	}
+	if errModel := validateValueText(featureValue); errModel.Code != constant.OK {
+		return errModel
+	}
 	fillDefault(featureValue)
 	if *featureValue.Default {
 		return model.Error{Code: constant.Error, Reason: "can not create default value"}
@@ -119,6 +148,43 @@ func ValidateFeatureValueCreate(feature *model.Feature, featureValue *model.Feat
 		return errModel
 	}
 	return validateWhitelistConflict(featureValue.Whitelist, feature.Blacklist, feature.FeatureValues)
+}
+
+// storable reports whether the utf8mb3 columns can hold the text. They have no
+// room for characters that need four bytes, such as most emoji.
+func storable(text string) bool {
+	return !strings.ContainsFunc(text, func(r rune) bool { return r > 0xFFFF })
+}
+
+func validateText(name, text string) model.Error {
+	if !storable(text) {
+		return model.Error{Code: constant.Error, Reason: name + " has a character that is not supported, for example an emoji"}
+	}
+	if length := utf8.RuneCountInString(text); length > constant.MaxTextLength {
+		return model.Error{Code: constant.Error, Reason: fmt.Sprintf("%s has %d characters, limit=%d", name, length, constant.MaxTextLength)}
+	}
+	return model.Error{Code: constant.OK}
+}
+
+func validateList(name string, list []string, limit int) model.Error {
+	data, err := json.Marshal(list)
+	if err != nil {
+		return model.Error{Code: constant.Error, Reason: err.Error()}
+	}
+	if !storable(string(data)) {
+		return model.Error{Code: constant.Error, Reason: name + " has a character that is not supported, for example an emoji"}
+	}
+	if length := utf8.RuneCount(data); length > limit {
+		return model.Error{Code: constant.Error, Reason: fmt.Sprintf("%s has %d characters as JSON, limit=%d", name, length, limit)}
+	}
+	return model.Error{Code: constant.OK}
+}
+
+func validateValueText(featureValue *model.FeatureValue) model.Error {
+	if errModel := validateText("feature value", featureValue.Value); errModel.Code != constant.OK {
+		return errModel
+	}
+	return validateList("whitelist", featureValue.Whitelist, constant.MaxWhitelistLength)
 }
 
 func fillDefault(featureValue *model.FeatureValue) {

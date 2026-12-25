@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -47,6 +48,9 @@ func LoadConfig(workDir, configPath string) error {
 	}
 	if err = json.Unmarshal(content, GlobalConfig); err != nil {
 		return err
+	}
+	if GlobalConfig.Database == nil {
+		return errors.New("config file has no database settings")
 	}
 	return logger.Init(GlobalWorkDir, &GlobalConfig.LoggerConfig)
 }

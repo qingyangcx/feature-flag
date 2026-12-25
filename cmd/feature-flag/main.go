@@ -29,5 +29,7 @@ func main() {
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
 	h.RegisterRoutes(r)
-	r.Run(fmt.Sprintf("0.0.0.0:%d", config.GlobalConfig.FeatureFlag.Port))
+	if err := r.Run(fmt.Sprintf("0.0.0.0:%d", config.GlobalConfig.FeatureFlag.Port)); err != nil {
+		logger.Logger.Fatalf("http server failed: %v", err)
+	}
 }

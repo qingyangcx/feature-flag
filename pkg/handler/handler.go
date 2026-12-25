@@ -50,6 +50,19 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/feature_value", h.HandleCreateFeatureValue)
 }
 
+func httpStatus(code constant.Code) int {
+	switch code {
+	case constant.OK:
+		return http.StatusOK
+	case constant.FeatureNotFound, constant.FeatureValueNotFound:
+		return http.StatusNotFound
+	case constant.InternalError:
+		return http.StatusInternalServerError
+	default:
+		return http.StatusBadRequest
+	}
+}
+
 func (h *Handler) HandleCreateFeature(c *gin.Context) {
 	req := model.CreateFeatureReq{}
 	rsp := model.CreateFeatureRsp{}
@@ -63,11 +76,7 @@ func (h *Handler) HandleCreateFeature(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("create feature=%+v", req)
 	rsp.FeatureID, rsp.Error = h.featureFlagService.CreateFeatureFlag(ctx, (*model.Feature)(&req))
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
 
 func (h *Handler) HandleModifyFeature(c *gin.Context) {
@@ -92,11 +101,7 @@ func (h *Handler) HandleModifyFeature(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("modify feature=%+v", req)
 	rsp.Error = h.featureFlagService.ModifyFeatureFlag(ctx, (*model.Feature)(&req))
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
 
 func (h *Handler) HandleGetFeatureList(c *gin.Context) {
@@ -112,11 +117,7 @@ func (h *Handler) HandleGetFeatureList(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("get feature list, req=%+v", req)
 	rsp.Features, rsp.Error = h.featureFlagService.GetFeatureList(ctx, &req)
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
 
 func (h *Handler) HandleGetFeature(c *gin.Context) {
@@ -132,11 +133,7 @@ func (h *Handler) HandleGetFeature(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("get feature, id=%d", id)
 	rsp.Feature, rsp.Error = h.featureFlagService.GetFeature(ctx, id)
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
 
 func (h *Handler) HandleModifyFeatureValue(c *gin.Context) {
@@ -167,15 +164,7 @@ func (h *Handler) HandleModifyFeatureValue(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("modify feature value=%+v", req)
 	rsp.Error = h.featureFlagService.ModifyFeatureValue(ctx, (*model.FeatureValue)(&req))
-	if rsp.Error.Code == constant.FeatureValueNotFound {
-		c.JSON(http.StatusNotFound, rsp)
-		return
-	}
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
 
 func (h *Handler) HandleSplit(c *gin.Context) {
@@ -220,9 +209,9 @@ func (h *Handler) HandleSplit(c *gin.Context) {
 	if !ok {
 		message := fmt.Sprintf("not found features for namespace %s", req.Namespace)
 		logger.Logger.Error(message)
-		rsp.Error.Code = constant.Error
+		rsp.Error.Code = constant.FeatureNotFound
 		rsp.Error.Reason = message
-		c.JSON(http.StatusBadRequest, rsp)
+		c.JSON(httpStatus(rsp.Error.Code), rsp)
 		return
 	}
 
@@ -233,9 +222,9 @@ func (h *Handler) HandleSplit(c *gin.Context) {
 		if !ok {
 			message := fmt.Sprintf("not found feature for id=%d", *req.FeatureID)
 			logger.Logger.Error(message)
-			rsp.Error.Code = constant.Error
+			rsp.Error.Code = constant.FeatureNotFound
 			rsp.Error.Reason = message
-			c.JSON(http.StatusBadRequest, rsp)
+			c.JSON(httpStatus(rsp.Error.Code), rsp)
 			return
 		}
 		splitValue := h.splitService.SplitOne(req.Identity, feature)
@@ -259,9 +248,5 @@ func (h *Handler) HandleCreateFeatureValue(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("create feature value=%+v", req)
 	rsp.FeatureValueID, rsp.Error = h.featureFlagService.CreateFeatureValue(ctx, (*model.FeatureValue)(&req))
-	if rsp.Error.Code != constant.OK {
-		c.JSON(http.StatusBadRequest, rsp)
-		return
-	}
-	c.JSON(http.StatusOK, rsp)
+	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }

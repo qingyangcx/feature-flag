@@ -32,6 +32,7 @@ func TestMain(m *testing.M) {
 
 // fakeStore keeps features in memory. It returns copies, like a database.
 type fakeStore struct {
+	txMu     sync.Mutex // held during a transaction, like the lock on a feature
 	mu       sync.Mutex
 	features []*model.Feature
 	nextID   uint64
@@ -74,15 +75,34 @@ func (s *fakeStore) filter(match func(*model.Feature) bool) ([]*model.Feature, e
 	return result, s.err
 }
 
+type inTransaction struct{}
+
+func (s *fakeStore) Transaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
+	return fn(context.WithValue(ctx, inTransaction{}, true))
+}
+
+func (s *fakeStore) LockFeature(ctx context.Context, id uint64) (*model.Feature, error) {
+	if ctx.Value(inTransaction{}) == nil {
+		return nil, errors.New("LockFeature needs a transaction")
+	}
+	return s.GetFeature(ctx, id)
+}
+
 func (s *fakeStore) CreateFeature(_ context.Context, feature *model.Feature) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if feature.Valid == nil {
 		return errors.New("column 'valid' cannot be null")
 	}
-	feature.ID = s.newID()
+	if feature.ID == 0 {
+		feature.ID = s.newID()
+	}
 	for _, value := range feature.FeatureValues {
-		value.ID = s.newID()
+		if value.ID == 0 {
+			value.ID = s.newID()
+		}
 		value.FeatureID = &feature.ID
 	}
 	s.features = append(s.features, clone(feature))
@@ -112,15 +132,17 @@ func (s *fakeStore) ModifyFeature(_ context.Context, id uint64, conditions map[s
 	return s.err
 }
 
-func (s *fakeStore) GetFeature(feature *model.Feature) error {
+func (s *fakeStore) GetFeature(_ context.Context, id uint64) (*model.Feature, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	found := s.find(feature.ID)
-	if found == nil {
-		return gorm.ErrRecordNotFound
+	if s.err != nil {
+		return nil, s.err
 	}
-	*feature = *clone(found)
-	return s.err
+	found := s.find(id)
+	if found == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return clone(found), nil
 }
 
 func (s *fakeStore) GetFeatureList1(map[string]interface{}) ([]*model.Feature, error) {
@@ -129,7 +151,14 @@ func (s *fakeStore) GetFeatureList1(map[string]interface{}) ([]*model.Feature, e
 	return s.filter(func(feature *model.Feature) bool { return *feature.Valid })
 }
 
-func (s *fakeStore) GetFeatureList2(conditions [][2]interface{}) ([]*model.Feature, error) {
+// like matches a "like ? escape '!'" condition for a pattern of the form %text%.
+func like(text string, pattern interface{}) bool {
+	inner := strings.TrimSuffix(strings.TrimPrefix(pattern.(string), "%"), "%")
+	plain := strings.NewReplacer("!!", "!", "!%", "%", "!_", "_").Replace(inner)
+	return strings.Contains(text, plain) && !strings.ContainsAny(strings.NewReplacer("!%", "", "!_", "").Replace(inner), "%_")
+}
+
+func (s *fakeStore) GetFeatureList2(_ context.Context, conditions [][2]interface{}) ([]*model.Feature, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.filter(func(feature *model.Feature) bool {
@@ -138,12 +167,13 @@ func (s *fakeStore) GetFeatureList2(conditions [][2]interface{}) ([]*model.Featu
 			switch condition[0] {
 			case "id in ?":
 				ok = slices.Contains(condition[1].([]uint64), feature.ID)
-			case "name like ?":
-				ok = strings.Contains(feature.Name, strings.Trim(condition[1].(string), "%"))
-			case "feature_key like ?":
-				ok = strings.Contains(feature.Key, strings.Trim(condition[1].(string), "%"))
+			case "name like ? escape '!'":
+				ok = like(feature.Name, condition[1])
+			case "feature_key like ? escape '!'":
+				ok = like(feature.Key, condition[1])
 			case "namespace = ?":
-				ok = feature.Namespace == condition[1]
+				// MySQL ignores case here.
+				ok = strings.EqualFold(feature.Namespace, condition[1].(string))
 			case "valid = ?":
 				ok = *feature.Valid == condition[1]
 			}
@@ -161,35 +191,41 @@ func (s *fakeStore) CreateFeatureValue(_ context.Context, featureValue *model.Fe
 	if featureValue.Default == nil {
 		return errors.New("column 'default' cannot be null")
 	}
-	featureValue.ID = s.newID()
+	if featureValue.ID == 0 {
+		featureValue.ID = s.newID()
+	}
 	value := *featureValue
 	feature := s.find(*featureValue.FeatureID)
 	feature.FeatureValues = append(feature.FeatureValues, &value)
 	return s.err
 }
 
-func (s *fakeStore) ModifyFeatureValue(_ context.Context, featureValue *model.FeatureValue, conditions map[string]interface{}) error {
+func (s *fakeStore) ModifyFeatureValue(_ context.Context, id uint64, conditions map[string]interface{}) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, value := range s.find(*featureValue.FeatureID).FeatureValues {
-		if conditions["default"] == true {
-			isDefault := value.ID == featureValue.ID
-			value.Default = &isDefault
-		}
-		if value.ID != featureValue.ID {
-			continue
-		}
-		if traffic, ok := conditions["traffic"]; ok {
-			traffic := traffic.(uint32)
-			value.Traffic = &traffic
-		}
-		if content, ok := conditions["feature_value"]; ok {
-			value.Value = content.(string)
-		}
-		if whitelist, ok := conditions["whitelist"]; ok {
-			value.Whitelist = nil
-			if err := json.Unmarshal(whitelist.([]byte), &value.Whitelist); err != nil {
-				return err
+	for _, feature := range s.features {
+		for _, value := range feature.FeatureValues {
+			if value.ID != id {
+				continue
+			}
+			for column, content := range conditions {
+				switch column {
+				case "default":
+					isDefault := content.(bool)
+					value.Default = &isDefault
+				case "traffic":
+					traffic := content.(uint32)
+					value.Traffic = &traffic
+				case "feature_value":
+					value.Value = content.(string)
+				case "whitelist":
+					value.Whitelist = nil
+					if err := json.Unmarshal(content.([]byte), &value.Whitelist); err != nil {
+						return err
+					}
+				default:
+					return fmt.Errorf("unexpected column %s", column)
+				}
 			}
 		}
 	}
@@ -198,6 +234,7 @@ func (s *fakeStore) ModifyFeatureValue(_ context.Context, featureValue *model.Fe
 
 type server struct {
 	t       *testing.T
+	store   *fakeStore
 	handler *Handler
 	router  *gin.Engine
 }
@@ -228,7 +265,7 @@ func newServer(t *testing.T, features ...string) *server {
 	}
 	router := gin.New()
 	h.RegisterRoutes(router)
-	return &server{t: t, handler: h, router: router}
+	return &server{t: t, store: store, handler: h, router: router}
 }
 
 func (s *server) send(method, path, body string) *httptest.ResponseRecorder {
@@ -247,6 +284,19 @@ func (s *server) ok(method, path, body string, rsp interface{}) {
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), rsp); err != nil {
 		s.t.Fatal(err)
+	}
+}
+
+// fails sends a request that must be answered with the status and error.
+func (s *server) fails(t *testing.T, status int, want model.Error, method, path, body string) {
+	t.Helper()
+	recorder := s.send(method, path, body)
+	rsp := struct{ Error model.Error }{}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &rsp); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != status || rsp.Error != want {
+		t.Errorf("status = %d, error = %+v, want %d and %+v", recorder.Code, rsp.Error, status, want)
 	}
 }
 
@@ -300,6 +350,11 @@ func TestBadRequests(t *testing.T) {
 	}{
 		{"create: invalid JSON", "POST", "/feature", `{`, "unexpected EOF"},
 		{"create: no name", "POST", "/feature", `{}`, "feature name empty"},
+		{"create: no namespace", "POST", "/feature", `{"name": "n", "key": "k"}`, "feature namespace empty"},
+		{"create: name too long", "POST", "/feature", `{"name": "` + strings.Repeat("é", 256) + `", "key": "k", "namespace": "web"}`, "feature name has 256 characters, limit=255"},
+		{"create: emoji in key", "POST", "/feature", `{"name": "n", "key": "😀", "namespace": "web"}`, "feature key has a character that is not supported, for example an emoji"},
+		{"create: value too long", "POST", "/feature", create(`[{"value": "` + strings.Repeat("a", 256) + `", "traffic": 1, "default": true}]`), "feature value has 256 characters, limit=255"},
+		{"create: whitelist too long", "POST", "/feature", create(`[{"value": "a", "traffic": 1, "default": true, "whitelist": ["` + strings.Repeat("a", 19997) + `"]}]`), "whitelist has 20001 characters as JSON, limit=20000"},
 		{"create: missing traffic", "POST", "/feature", create(`[{"value": "a", "default": true}]`), "traffic missing for feature value=a"},
 		{"create: null value", "POST", "/feature", create(`[null]`), "feature value is null"},
 		{"create: two defaults", "POST", "/feature", create(`[{"value": "a", "traffic": 1, "default": true}, {"value": "b", "traffic": 1, "default": true}]`), "only one feature value can be default, got 2"},
@@ -308,27 +363,28 @@ func TestBadRequests(t *testing.T) {
 		{"create: blacklist and whitelist", "POST", "/feature", create(`[{"value": "a", "traffic": 1, "default": true, "whitelist": ["mallory"]}]`), "identity=mallory is in both the blacklist and a whitelist"},
 		{"create: traffic wraps around", "POST", "/feature", create(`[{"value": "a", "traffic": 4294967295, "default": true}, {"value": "b", "traffic": 1}]`), "traffic=4294967295 exceeds limit=1000"},
 
-		{"get: unknown ID", "GET", "/feature/99", "", "record not found"},
-
-		{"patch: unknown ID", "PATCH", "/feature/99", `{"valid": false}`, "record not found"},
 		{"patch: new key", "PATCH", "/feature/1", `{"key": "other"}`, "feature key can not be changed"},
 		{"patch: new namespace", "PATCH", "/feature/1", `{"namespace": "other"}`, "feature namespace can not be changed"},
+		{"patch: name too long", "PATCH", "/feature/1", `{"name": "` + strings.Repeat("a", 256) + `"}`, "feature name has 256 characters, limit=255"},
+		{"patch: blacklist too long", "PATCH", "/feature/1", `{"blacklist": ["` + strings.Repeat("a", 1997) + `"]}`, "blacklist has 2001 characters as JSON, limit=2000"},
+		{"patch: emoji in blacklist", "PATCH", "/feature/1", `{"blacklist": ["😀"]}`, "blacklist has a character that is not supported, for example an emoji"},
 		{"patch: whitelisted identity", "PATCH", "/feature/1", `{"blacklist": ["bob"]}`, "identity=bob is in both the blacklist and a whitelist"},
 
 		{"add value: no feature_id", "POST", "/feature_value", `{"value": "new", "traffic": 1}`, "lack of feature_id"},
 		{"add value: over the limit", "POST", "/feature_value", `{"feature_id": 1, "value": "new", "traffic": 101}`, "total traffic=1001 exceeds limit=1000"},
+		{"add value: emoji", "POST", "/feature_value", `{"feature_id": 1, "value": "😀", "traffic": 1}`, "feature value has a character that is not supported, for example an emoji"},
 		{"add value: second default", "POST", "/feature_value", `{"feature_id": 1, "value": "new", "traffic": 1, "default": true}`, "can not create default value"},
 
 		{"patch value: no feature_id", "PATCH", "/feature_value/3", `{"traffic": 1}`, "lack of feature_id"},
 		{"patch value: over the limit", "PATCH", "/feature_value/3", `{"feature_id": 1, "traffic": 401}`, "total traffic=1001 exceeds limit=1000"},
+		{"patch value: too long", "PATCH", "/feature_value/3", `{"feature_id": 1, "value": "` + strings.Repeat("a", 256) + `"}`, "feature value has 256 characters, limit=255"},
+		{"patch value: emoji in whitelist", "PATCH", "/feature_value/3", `{"feature_id": 1, "whitelist": ["😀"]}`, "whitelist has a character that is not supported, for example an emoji"},
 		{"patch value: duplicate", "PATCH", "/feature_value/3", `{"feature_id": 1, "value": "off"}`, "feature value=off already exists"},
 		{"patch value: default off on the default", "PATCH", "/feature_value/2", `{"feature_id": 1, "default": false}`, "a feature needs one default value, set default=true on another value instead"},
 		{"patch value: blacklisted identity", "PATCH", "/feature_value/3", `{"feature_id": 1, "whitelist": ["mallory"]}`, "identity=mallory is in both the blacklist and a whitelist"},
 
 		{"split: no namespace", "GET", "/split", `{"identity": "x"}`, "namespace empty"},
 		{"split: no identity", "GET", "/split", `{"namespace": "web"}`, "identity empty"},
-		{"split: unknown namespace", "GET", "/split", `{"namespace": "none", "identity": "x"}`, "not found features for namespace none"},
-		{"split: unknown feature", "GET", "/split", `{"namespace": "web", "identity": "x", "feature_id": 99}`, "not found feature for id=99"},
 	}
 	s := newServer(t, demoFeature)
 	for _, tt := range tests {
@@ -411,8 +467,8 @@ func TestTurnFeatureOffAndOn(t *testing.T) {
 	s := newServer(t, demoFeature)
 	s.ok("PATCH", "/feature/1", `{"valid": false}`, &model.ModifyFeatureRsp{})
 	s.refresh()
-	if got := s.send("GET", "/split", `{"namespace": "web", "identity": "bob", "feature_id": 1}`).Code; got != http.StatusBadRequest {
-		t.Errorf("split on a feature that is off: status = %d, want 400", got)
+	if got := s.send("GET", "/split", `{"namespace": "web", "identity": "bob", "feature_id": 1}`).Code; got != http.StatusNotFound {
+		t.Errorf("split on a feature that is off: status = %d, want 404", got)
 	}
 	s.ok("PATCH", "/feature/1", `{"valid": true}`, &model.ModifyFeatureRsp{})
 	s.refresh()
@@ -430,29 +486,86 @@ func TestModifyFeatureValue(t *testing.T) {
 	}
 }
 
-func TestModifyFeatureValueNotFound(t *testing.T) {
+func TestNotFound(t *testing.T) {
 	// The second feature has ID 4 and the values 5 and 6.
 	s := newServer(t, demoFeature, demoFeature)
 	tests := []struct {
-		name, path, body, reason string
+		name, method, path, body string
+		want                     model.Error
 	}{
-		{"unknown value", "/feature_value/99", `{"feature_id": 1, "traffic": 1}`, "not found feature value id=99 in feature id=1"},
-		{"value of another feature", "/feature_value/5", `{"feature_id": 1, "traffic": 1}`, "not found feature value id=5 in feature id=1"},
-		{"unknown feature", "/feature_value/2", `{"feature_id": 99, "traffic": 1}`, "not found feature value id=2 in feature id=99"},
-		{"nothing to change", "/feature_value/99", `{"feature_id": 1}`, "not found feature value id=99 in feature id=1"},
+		{"get", "GET", "/feature/99", "", model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=99"}},
+		{"get ID 0", "GET", "/feature/0", "", model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=0"}},
+		{"patch", "PATCH", "/feature/99", `{"valid": false}`, model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=99"}},
+		{"add value", "POST", "/feature_value", `{"feature_id": 99, "value": "new", "traffic": 1}`, model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=99"}},
+		{"patch value: unknown feature", "PATCH", "/feature_value/2", `{"feature_id": 99, "traffic": 1}`, model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=99"}},
+		{"patch value: unknown value", "PATCH", "/feature_value/99", `{"feature_id": 1, "traffic": 1}`, model.Error{Code: constant.FeatureValueNotFound, Reason: "not found feature value id=99 in feature id=1"}},
+		{"patch value: value of another feature", "PATCH", "/feature_value/5", `{"feature_id": 1, "traffic": 1}`, model.Error{Code: constant.FeatureValueNotFound, Reason: "not found feature value id=5 in feature id=1"}},
+		{"patch value: nothing to change", "PATCH", "/feature_value/99", `{"feature_id": 1}`, model.Error{Code: constant.FeatureValueNotFound, Reason: "not found feature value id=99 in feature id=1"}},
+		{"split: namespace", "GET", "/split", `{"namespace": "none", "identity": "x"}`, model.Error{Code: constant.FeatureNotFound, Reason: "not found features for namespace none"}},
+		{"split: feature", "GET", "/split", `{"namespace": "web", "identity": "x", "feature_id": 99}`, model.Error{Code: constant.FeatureNotFound, Reason: "not found feature for id=99"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			recorder := s.send("PATCH", tt.path, tt.body)
-			rsp := model.ModifyFeatureValueRsp{}
-			if err := json.Unmarshal(recorder.Body.Bytes(), &rsp); err != nil {
-				t.Fatal(err)
-			}
-			want := model.Error{Code: constant.FeatureValueNotFound, Reason: tt.reason}
-			if recorder.Code != http.StatusNotFound || rsp.Error != want {
-				t.Errorf("status = %d, error = %+v, want 404 and %+v", recorder.Code, rsp.Error, want)
-			}
+			s.fails(t, http.StatusNotFound, tt.want, tt.method, tt.path, tt.body)
 		})
+	}
+}
+
+// Database errors are logged. The caller only learns that something went wrong.
+func TestDatabaseErrorsAreHidden(t *testing.T) {
+	s := newServer(t, demoFeature)
+	s.store.err = errors.New("Error 1146: Table 'feature' doesn't exist")
+	tests := []struct {
+		name, method, path, body string
+	}{
+		{"create", "POST", "/feature", demoFeature},
+		{"get", "GET", "/feature/1", ""},
+		{"list", "GET", "/features", `{}`},
+		{"patch", "PATCH", "/feature/1", `{"name": "new"}`},
+		{"add value", "POST", "/feature_value", `{"feature_id": 1, "value": "new", "traffic": 1}`},
+		{"patch value", "PATCH", "/feature_value/3", `{"feature_id": 1, "traffic": 1}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := model.Error{Code: constant.InternalError, Reason: "internal error"}
+			s.fails(t, http.StatusInternalServerError, want, tt.method, tt.path, tt.body)
+		})
+	}
+}
+
+func TestIDsFromTheCallerAreIgnored(t *testing.T) {
+	s := newServer(t, demoFeature)
+	created := model.CreateFeatureRsp{}
+	s.ok("POST", "/feature", `{"id": 1, "name": "n", "key": "k", "namespace": "web", "create_time": "2001-01-01T00:00:00Z",
+		"feature_values": [{"id": 2, "feature_id": 1, "value": "a", "traffic": 1, "default": true}]}`, &created)
+	if *created.FeatureID != 4 {
+		t.Errorf("feature_id = %d, want 4", *created.FeatureID)
+	}
+	got := s.feature(4)
+	if got.FeatureValues[0].ID != 5 || !got.CreateTime.IsZero() {
+		t.Errorf("value ID = %d, create_time = %v, want a new ID and no time", got.FeatureValues[0].ID, got.CreateTime)
+	}
+	added := model.CreateFeatureValueRsp{}
+	s.ok("POST", "/feature_value", `{"id": 2, "feature_id": 1, "value": "new", "traffic": 1}`, &added)
+	if *added.FeatureValueID != 6 {
+		t.Errorf("feature_value_id = %d, want 6", *added.FeatureValueID)
+	}
+}
+
+// Parallel requests must not get past a check together.
+func TestParallelRequestsKeepTrafficLimit(t *testing.T) {
+	s := newServer(t, demoFeature) // 100 left
+	var group sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			s.send("POST", "/feature_value", fmt.Sprintf(`{"feature_id": 1, "value": "new-%d", "traffic": 60}`, i))
+		}()
+	}
+	group.Wait()
+	if got := len(s.feature(1).FeatureValues); got != 3 {
+		t.Errorf("feature has %d values, want 3", got)
 	}
 }
 
@@ -517,6 +630,11 @@ func TestGetFeatureListFilters(t *testing.T) {
 		{`{"namespace": "web"}`, []uint64{1, 4}},
 		{`{"namespace": "app"}`, []uint64{7}},
 		{`{"namespace": "we"}`, []uint64{}},
+		{`{"namespace": "WEB"}`, []uint64{}},
+		{`{"key": "demo_key"}`, []uint64{1, 7}},
+		{`{"key": "demo%"}`, []uint64{}},
+		{`{"name": "d_mo"}`, []uint64{}},
+		{`{"name": "😀"}`, []uint64{}},
 		{`{"namespace": "web", "name": "oth"}`, []uint64{4}},
 		{`{"key": "demo"}`, []uint64{1, 7}},
 		{`{"valid": false}`, []uint64{7}},

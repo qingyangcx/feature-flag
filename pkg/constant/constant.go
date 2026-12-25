@@ -15,6 +15,15 @@ const (
 	FeatureNameEmpty        Code = 5
 	FeatureKeyEmpty         Code = 6
 	FeatureValueNotFound    Code = 7
+	FeatureNotFound         Code = 8
+	InternalError           Code = 9
+)
+
+// Sizes of the database columns, in characters. Lists are stored as JSON.
+const (
+	MaxTextLength      = 255
+	MaxBlacklistLength = 2000
+	MaxWhitelistLength = 20000
 )
 
 const (

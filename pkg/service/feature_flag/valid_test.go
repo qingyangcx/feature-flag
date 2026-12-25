@@ -2,6 +2,7 @@ package feature_flag
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/qingyangcx/feature-flag/pkg/constant"
@@ -28,7 +29,7 @@ func withBlacklist(feature *model.Feature, blacklist ...string) *model.Feature {
 }
 
 func newFeature(values ...*model.FeatureValue) *model.Feature {
-	return &model.Feature{Name: "demo", Key: "demo_key", FeatureValues: values}
+	return &model.Feature{Name: "demo", Key: "demo_key", Namespace: "web", FeatureValues: values}
 }
 
 func checkError(t *testing.T, got, want model.Error) {
@@ -61,6 +62,15 @@ func TestValidateFeatureCreate(t *testing.T) {
 			name:    "empty key",
 			feature: &model.Feature{Name: "demo", FeatureValues: []*model.FeatureValue{newDefaultValue(0, "a", 1000)}},
 			want:    model.Error{Code: constant.FeatureKeyEmpty, Reason: "feature key empty"},
+		},
+		{
+			name:    "empty namespace",
+			feature: &model.Feature{Name: "demo", Key: "demo_key", FeatureValues: []*model.FeatureValue{newDefaultValue(0, "a", 1000)}},
+			want:    model.Error{Code: constant.Error, Reason: "feature namespace empty"},
+		},
+		{
+			name:    "text at the length limit",
+			feature: &model.Feature{Name: strings.Repeat("é", 255), Key: "k", Namespace: "web", FeatureValues: []*model.FeatureValue{newDefaultValue(0, "a", 1000, strings.Repeat("a", 19996))}},
 		},
 		{
 			name:    "no values",
