@@ -14,6 +14,7 @@ const (
 	LackDefaultFeatureValue Code = 4
 	FeatureNameEmpty        Code = 5
 	FeatureKeyEmpty         Code = 6
+	FeatureValueNotFound    Code = 7
 )
 
 const (

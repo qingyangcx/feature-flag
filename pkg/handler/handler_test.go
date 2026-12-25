@@ -14,11 +14,13 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/qingyangcx/feature-flag/pkg/constant"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 	"github.com/qingyangcx/feature-flag/pkg/model"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 )
 
 func TestMain(m *testing.M) {
@@ -75,6 +77,9 @@ func (s *fakeStore) filter(match func(*model.Feature) bool) ([]*model.Feature, e
 func (s *fakeStore) CreateFeature(_ context.Context, feature *model.Feature) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if feature.Valid == nil {
+		return errors.New("column 'valid' cannot be null")
+	}
 	feature.ID = s.newID()
 	for _, value := range feature.FeatureValues {
 		value.ID = s.newID()
@@ -112,7 +117,7 @@ func (s *fakeStore) GetFeature(feature *model.Feature) error {
 	defer s.mu.Unlock()
 	found := s.find(feature.ID)
 	if found == nil {
-		return errors.New("record not found")
+		return gorm.ErrRecordNotFound
 	}
 	*feature = *clone(found)
 	return s.err
@@ -167,6 +172,10 @@ func (s *fakeStore) ModifyFeatureValue(_ context.Context, featureValue *model.Fe
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, value := range s.find(*featureValue.FeatureID).FeatureValues {
+		if conditions["default"] == true {
+			isDefault := value.ID == featureValue.ID
+			value.Default = &isDefault
+		}
 		if value.ID != featureValue.ID {
 			continue
 		}
@@ -198,7 +207,7 @@ const demoFeature = `{
 	"name": "demo", "key": "demo_key", "namespace": "web", "valid": true, "blacklist": ["mallory"],
 	"feature_values": [
 		{"value": "off", "traffic": 600, "whitelist": ["alice"], "default": true},
-		{"value": "on", "traffic": 300, "whitelist": ["bob"]}
+		{"value": "on", "traffic": 300, "whitelist": ["bob"], "default": false}
 	]
 }`
 
@@ -313,6 +322,7 @@ func TestBadRequests(t *testing.T) {
 		{"patch value: no feature_id", "PATCH", "/feature_value/3", `{"traffic": 1}`, "lack of feature_id"},
 		{"patch value: over the limit", "PATCH", "/feature_value/3", `{"feature_id": 1, "traffic": 401}`, "total traffic=1001 exceeds limit=1000"},
 		{"patch value: duplicate", "PATCH", "/feature_value/3", `{"feature_id": 1, "value": "off"}`, "feature value=off already exists"},
+		{"patch value: default off on the default", "PATCH", "/feature_value/2", `{"feature_id": 1, "default": false}`, "a feature needs one default value, set default=true on another value instead"},
 		{"patch value: blacklisted identity", "PATCH", "/feature_value/3", `{"feature_id": 1, "whitelist": ["mallory"]}`, "identity=mallory is in both the blacklist and a whitelist"},
 
 		{"split: no namespace", "GET", "/split", `{"identity": "x"}`, "namespace empty"},
@@ -417,6 +427,80 @@ func TestModifyFeatureValue(t *testing.T) {
 	got := s.feature(1).FeatureValues[1]
 	if got.Value != "enabled" || *got.Traffic != 400 || !slices.Equal(got.Whitelist, []string{"carol"}) {
 		t.Errorf("stored value = %+v", got)
+	}
+}
+
+func TestModifyFeatureValueNotFound(t *testing.T) {
+	// The second feature has ID 4 and the values 5 and 6.
+	s := newServer(t, demoFeature, demoFeature)
+	tests := []struct {
+		name, path, body, reason string
+	}{
+		{"unknown value", "/feature_value/99", `{"feature_id": 1, "traffic": 1}`, "not found feature value id=99 in feature id=1"},
+		{"value of another feature", "/feature_value/5", `{"feature_id": 1, "traffic": 1}`, "not found feature value id=5 in feature id=1"},
+		{"unknown feature", "/feature_value/2", `{"feature_id": 99, "traffic": 1}`, "not found feature value id=2 in feature id=99"},
+		{"nothing to change", "/feature_value/99", `{"feature_id": 1}`, "not found feature value id=99 in feature id=1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			recorder := s.send("PATCH", tt.path, tt.body)
+			rsp := model.ModifyFeatureValueRsp{}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &rsp); err != nil {
+				t.Fatal(err)
+			}
+			want := model.Error{Code: constant.FeatureValueNotFound, Reason: tt.reason}
+			if recorder.Code != http.StatusNotFound || rsp.Error != want {
+				t.Errorf("status = %d, error = %+v, want 404 and %+v", recorder.Code, rsp.Error, want)
+			}
+		})
+	}
+}
+
+func TestModifyFeatureValueDefault(t *testing.T) {
+	tests := []struct {
+		name, path, body string
+		wantDefault      uint64
+	}{
+		{"move the default", "/feature_value/3", `{"feature_id": 1, "default": true}`, 3},
+		{"true on the default", "/feature_value/2", `{"feature_id": 1, "default": true}`, 2},
+		{"false on another value", "/feature_value/3", `{"feature_id": 1, "default": false}`, 2},
+		{"left out", "/feature_value/3", `{"feature_id": 1, "traffic": 1}`, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newServer(t, demoFeature)
+			s.ok("PATCH", tt.path, tt.body, &model.ModifyFeatureValueRsp{})
+			for _, value := range s.feature(1).FeatureValues {
+				if got, want := *value.Default, value.ID == tt.wantDefault; got != want {
+					t.Errorf("value %d: default = %t, want %t", value.ID, got, want)
+				}
+			}
+			// Blacklisted identities get the default value.
+			s.refresh()
+			if got := s.split("mallory").ValueID; got != tt.wantDefault {
+				t.Errorf("split returned value %d, want %d", got, tt.wantDefault)
+			}
+		})
+	}
+}
+
+func TestCreateFeatureValid(t *testing.T) {
+	tests := []struct {
+		name, valid string
+		want        bool
+	}{
+		{"left out", ``, true},
+		{"true", `"valid": true,`, true},
+		{"false", `"valid": false,`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newServer(t)
+			s.ok("POST", "/feature", strings.Replace(demoFeature, `"valid": true,`, tt.valid, 1), &model.CreateFeatureRsp{})
+			if got := *s.feature(1).Valid; got != tt.want {
+				t.Errorf("valid = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }
 

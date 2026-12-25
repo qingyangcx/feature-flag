@@ -3,11 +3,15 @@ package feature_flag
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/qingyangcx/feature-flag/pkg/constant"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 	"github.com/qingyangcx/feature-flag/pkg/model"
+
+	"gorm.io/gorm"
 )
 
 // Store is the part of the dao that the service needs.
@@ -32,6 +36,11 @@ func (s *FeatureService) CreateFeatureFlag(ctx context.Context, feature *model.F
 	errModel := ValidateFeatureCreate(feature)
 	if errModel.Code != constant.OK {
 		return nil, errModel
+	}
+	if feature.Valid == nil {
+		// Same as the default of the database column.
+		valid := true
+		feature.Valid = &valid
 	}
 	err := s.dao.CreateFeature(ctx, feature)
 	if err != nil {
@@ -86,10 +95,23 @@ func (s *FeatureService) ModifyFeatureValue(ctx context.Context, featureValue *m
 	feature := &model.Feature{}
 	feature.ID = *featureValue.FeatureID
 	err := s.dao.GetFeature(feature)
-	if err != nil {
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return model.Error{Code: constant.Error, Reason: err.Error()}
 	}
+	// An unknown feature has no values, so it ends up here too.
+	index := slices.IndexFunc(feature.FeatureValues, func(value *model.FeatureValue) bool { return value.ID == featureValue.ID })
+	if index < 0 {
+		return model.Error{Code: constant.FeatureValueNotFound, Reason: fmt.Sprintf("not found feature value id=%d in feature id=%d", featureValue.ID, *featureValue.FeatureID)}
+	}
+	current := feature.FeatureValues[index]
 	conditions := make(map[string]interface{})
+	if featureValue.Default != nil {
+		if *featureValue.Default {
+			conditions["default"] = true
+		} else if current.Default != nil && *current.Default {
+			return model.Error{Code: constant.LackDefaultFeatureValue, Reason: "a feature needs one default value, set default=true on another value instead"}
+		}
+	}
 	if featureValue.Traffic != nil {
 		errModel := ValidateTraffic(featureValue, feature)
 		if errModel.Code != constant.OK {
@@ -114,6 +136,9 @@ func (s *FeatureService) ModifyFeatureValue(ctx context.Context, featureValue *m
 			return model.Error{Code: constant.Error, Reason: err.Error()}
 		}
 		conditions["whitelist"] = whitelist
+	}
+	if len(conditions) == 0 {
+		return model.Error{Code: constant.OK}
 	}
 	err = s.dao.ModifyFeatureValue(ctx, featureValue, conditions)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type Dao struct {
@@ -35,11 +36,28 @@ func (dao *Dao) ModifyFeature(ctx context.Context, id uint64, conditions map[str
 	return dao.db.Model(&model.Feature{ID: id}).Updates(conditions).Error
 }
 
+// ModifyFeatureValue updates one value. If that makes it the default value, the
+// previous default is cleared in the same transaction.
 func (dao *Dao) ModifyFeatureValue(ctx context.Context, featureValue *model.FeatureValue, conditions map[string]interface{}) error {
-	if err := dao.db.Model(featureValue).Where(map[string]interface{}{"id": featureValue.ID, "feature_id": featureValue.FeatureID}).Updates(conditions).Error; err != nil {
-		return err
-	}
-	return nil
+	return dao.db.Transaction(func(tx *gorm.DB) error {
+		if conditions["default"] == true {
+			// Lock the feature, so that requests that change its default run one after the other.
+			feature := &model.Feature{}
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").First(feature, *featureValue.FeatureID).Error; err != nil {
+				return err
+			}
+			err := tx.Model(&model.FeatureValue{}).
+				Where(map[string]interface{}{"feature_id": *featureValue.FeatureID, "default": true}).
+				Where("id <> ?", featureValue.ID).
+				Update("default", false).Error
+			if err != nil {
+				return err
+			}
+		}
+		return tx.Model(featureValue).
+			Where(map[string]interface{}{"id": featureValue.ID, "feature_id": featureValue.FeatureID}).
+			Updates(conditions).Error
+	})
 }
 
 func (dao *Dao) GetFeature(feature *model.Feature) error {

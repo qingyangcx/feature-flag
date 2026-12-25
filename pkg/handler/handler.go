@@ -167,6 +167,10 @@ func (h *Handler) HandleModifyFeatureValue(c *gin.Context) {
 	defer cancel()
 	logger.Logger.Infof("modify feature value=%+v", req)
 	rsp.Error = h.featureFlagService.ModifyFeatureValue(ctx, (*model.FeatureValue)(&req))
+	if rsp.Error.Code == constant.FeatureValueNotFound {
+		c.JSON(http.StatusNotFound, rsp)
+		return
+	}
 	if rsp.Error.Code != constant.OK {
 		c.JSON(http.StatusBadRequest, rsp)
 		return
