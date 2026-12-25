@@ -5,12 +5,10 @@ IMAGE ?= feature-flag
 .PHONY: build test lint run docker
 
 build:
-	go build -o $(BINARY) ./cmd
+	go build -o $(BINARY) ./cmd/feature-flag
 
-# -race also turns on pointer checks, which murmur3 v1.1.0 (the latest release)
-# does not pass. Turn them off for that package only.
 test:
-	go test -race -cover -gcflags=github.com/spaolacci/murmur3=-d=checkptr=0 ./...
+	go test -race -cover ./...
 
 lint:
 	go vet ./...

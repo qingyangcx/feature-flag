@@ -9,7 +9,7 @@ BUILD_FILE="$BUILD_DIR/feature-flag_$DATE.tar.gz"
 rm -rf ${BUILD_DIR}
 mkdir -p ${BUILD_DIR}/bin
 
-go build -o ${BUILD_DIR}/bin/feature-flag cmd/main.go
+go build -o ${BUILD_DIR}/bin/feature-flag ./cmd/feature-flag
 
 mkdir ${BUILD_DIR}/conf
 cp -r conf/* ${BUILD_DIR}/conf/
