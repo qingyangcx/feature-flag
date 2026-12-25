@@ -4,6 +4,25 @@ This file follows the format of [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-26
+
+### Fixed
+
+- `PATCH /feature_value/:id` returns 404 with the new error code 7 if the feature does not have this value. Before, it returned success and changed nothing.
+- `POST /feature` without `valid` creates the feature with `valid` set to `true`, like the default of the database column. Before, it returned a raw database error.
+
+### Changed
+
+- `PATCH /feature_value/:id` can change `default`. `true` makes the value the only default of its feature, `false` on the current default returns 400. Before, `default` was ignored.
+- `PATCH /feature_value/:id` with an unknown `feature_id` returns 404 instead of 400.
+
+### Upgrading
+
+The checks added in 0.1.1 and 0.1.2 only run when you create or change something. Features that are already in the database are not checked or migrated. If an old feature has:
+
+- more than one default value: send `"default": true` for the right one with `PATCH /feature_value/:id`. This clears the others.
+- duplicate values, or an identity in more than one list: splits work as before, but a change to that field can return 400 until you remove the conflict.
+
 ## [0.1.1] - 2026-12-26
 
 ### Fixed
@@ -57,6 +76,7 @@ First tagged release.
 
 - The old `docker/` directory and the editor settings in `.vscode/`.
 
-[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/qingyangcx/feature-flag/releases/tag/v0.1.0

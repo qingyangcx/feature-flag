@@ -109,7 +109,7 @@ The API has no authentication. Run it on a private network.
 | `PATCH` | `/feature_value/:id` | Change a value |
 | `GET` | `/split` | Get the value for an identity |
 
-Every response has an `error` object. `code` is 0 on success, with HTTP status 200. Handled errors return HTTP status 400:
+Every response has an `error` object. `code` is 0 on success, with HTTP status 200. Code 7 returns HTTP status 404, all other handled errors return 400:
 
 | Code | Meaning |
 | --- | --- |
@@ -117,9 +117,10 @@ Every response has an `error` object. `code` is 0 on success, with HTTP status 2
 | 1 | General error, see `reason` |
 | 2 | The feature has no values |
 | 3 | The traffic of a value, or the total, is over 1000 |
-| 4 | No value is marked as default |
+| 4 | The feature would have no default value |
 | 5 | Feature name is empty |
 | 6 | Feature key is empty |
+| 7 | The feature does not have this value |
 
 ### `POST /feature`
 
@@ -129,7 +130,7 @@ See the [quick start](#quick-start) for a full example.
 | --- | --- | --- |
 | `name`, `key` | yes | The key decides the hash seed |
 | `namespace` | yes | `GET /split` looks features up by namespace |
-| `valid` | yes | Only features with `true` are used for splits |
+| `valid` | no | `true` if you leave it out. Only features with `true` are used for splits. |
 | `blacklist` | no | Identities that always get the default value |
 | `feature_values[].value` | yes | The string returned to your application. No duplicates in one feature. |
 | `feature_values[].traffic` | yes | 0 to 1000 |
@@ -214,7 +215,7 @@ While a feature is off, `GET /split` does not find it and returns status 400 if 
 
 ### `POST /feature_value`
 
-Adds a value to an existing feature. `feature_id`, `value` and `traffic` are required, and the value must be new for this feature. You can leave out `default` or set it to `false`; a feature keeps the default value it was created with.
+Adds a value to an existing feature. `feature_id`, `value` and `traffic` are required, and the value must be new for this feature. You can leave out `default` or set it to `false`. To make the new value the default, use `PATCH /feature_value/:id` afterwards.
 
 ```json
 {"feature_id": 21, "value": "value3", "traffic": 100, "whitelist": []}
@@ -226,7 +227,7 @@ Adds a value to an existing feature. `feature_id`, `value` and `traffic` are req
 
 ### `PATCH /feature_value/:id`
 
-Changes `value`, `traffic` or `whitelist`. Send `feature_id` and only the fields you want to change.
+Changes `value`, `traffic`, `whitelist` or `default`. Send `feature_id` and only the fields you want to change.
 
 ```json
 {"feature_id": 21, "traffic": 300, "whitelist": ["alice"]}
@@ -234,6 +235,14 @@ Changes `value`, `traffic` or `whitelist`. Send `feature_id` and only the fields
 
 ```json
 {"error":{"code":0,"reason":""}}
+```
+
+Every feature has exactly one default value. `"default": true` makes this value the default and clears the previous one in the same transaction. `"default": false` on the current default returns status 400; set another value to `true` instead.
+
+If the feature does not have a value with this ID, the status is 404:
+
+```json
+{"error":{"code":7,"reason":"not found feature value id=99 in feature id=21"}}
 ```
 
 ### `GET /split`
