@@ -206,7 +206,7 @@ func (h *Handler) HandleSplit(c *gin.Context) {
 	} else {
 		feature, ok := featureMap[*req.FeatureID]
 		if !ok {
-			message := fmt.Sprintf("not found feature for id=%d", req.FeatureID)
+			message := fmt.Sprintf("not found feature for id=%d", *req.FeatureID)
 			logger.Logger.Error(message)
 			rsp.Error.Code = constant.Error
 			rsp.Error.Reason = message
