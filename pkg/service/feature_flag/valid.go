@@ -1,9 +1,10 @@
 package feature_flag
 
 import (
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/model"
 	"fmt"
+
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
 func ValidateFeatureCreate(feature *model.Feature) model.Error {

@@ -2,10 +2,11 @@ package config
 
 import (
 	"encoding/json"
-	"feature-flag/pkg/logger"
 	"log"
 	"os"
 	"path/filepath"
+
+	"github.com/qingyangcx/feature-flag/pkg/logger"
 )
 
 type Database struct {

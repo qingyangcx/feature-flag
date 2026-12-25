@@ -1,11 +1,12 @@
 package cache
 
 import (
-	"feature-flag/pkg/dao"
-	"feature-flag/pkg/logger"
-	"feature-flag/pkg/model"
 	"sync/atomic"
 	"time"
+
+	"github.com/qingyangcx/feature-flag/pkg/dao"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 
 	"github.com/spaolacci/murmur3"
 )

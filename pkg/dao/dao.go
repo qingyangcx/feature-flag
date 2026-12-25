@@ -2,11 +2,12 @@ package dao
 
 import (
 	"context"
-	"feature-flag/pkg/config"
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/logger"
-	"feature-flag/pkg/model"
 	"fmt"
+
+	"github.com/qingyangcx/feature-flag/pkg/config"
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"

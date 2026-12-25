@@ -2,16 +2,17 @@ package handler
 
 import (
 	"context"
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/logger"
-	"feature-flag/pkg/model"
-	"feature-flag/pkg/service/cache"
-	"feature-flag/pkg/service/feature_flag"
-	"feature-flag/pkg/service/split"
 	"fmt"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/qingyangcx/feature-flag/pkg/service/cache"
+	"github.com/qingyangcx/feature-flag/pkg/service/feature_flag"
+	"github.com/qingyangcx/feature-flag/pkg/service/split"
 
 	"github.com/gin-gonic/gin"
 )

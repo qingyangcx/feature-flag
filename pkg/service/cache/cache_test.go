@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"feature-flag/pkg/model"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
 // The tests use a zero Cache because NewCache connects to the database.

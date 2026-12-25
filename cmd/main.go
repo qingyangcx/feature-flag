@@ -1,12 +1,13 @@
 package main
 
 import (
-	"feature-flag/pkg/config"
-	"feature-flag/pkg/handler"
-	"feature-flag/pkg/logger"
 	"flag"
 	"fmt"
 	"log"
+
+	"github.com/qingyangcx/feature-flag/pkg/config"
+	"github.com/qingyangcx/feature-flag/pkg/handler"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )

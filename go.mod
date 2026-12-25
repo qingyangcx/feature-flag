@@ -1,4 +1,4 @@
-module feature-flag
+module github.com/qingyangcx/feature-flag
 
 go 1.21.3
 

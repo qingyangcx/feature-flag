@@ -6,9 +6,9 @@ import (
 	"math"
 	"testing"
 
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/logger"
-	"feature-flag/pkg/model"
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 
 	"github.com/sirupsen/logrus"
 )

@@ -3,11 +3,12 @@ package feature_flag
 import (
 	"context"
 	"encoding/json"
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/dao"
-	"feature-flag/pkg/logger"
-	"feature-flag/pkg/model"
 	"fmt"
+
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/dao"
+	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
 type FeatureService struct {

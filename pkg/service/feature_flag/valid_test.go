@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"feature-flag/pkg/constant"
-	"feature-flag/pkg/model"
+	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
 func ptr[T any](v T) *T {
