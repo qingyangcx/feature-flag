@@ -1,6 +1,6 @@
 package model
 
-import "github.com/qingyangcx/feature-flag/pkg/constant"
+import "github.com/iterate-daily/feature-flag/pkg/constant"
 
 type Error struct {
 	Code   constant.Code `json:"code"`

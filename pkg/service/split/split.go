@@ -1,10 +1,10 @@
 package split
 
 import (
-	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/hash"
-	"github.com/qingyangcx/feature-flag/pkg/logger"
-	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/constant"
+	"github.com/iterate-daily/feature-flag/pkg/hash"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/model"
 )
 
 type SplitService struct {

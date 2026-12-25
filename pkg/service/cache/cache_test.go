@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/model"
 )
 
 type fakeStore struct {

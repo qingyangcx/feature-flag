@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/qingyangcx/feature-flag/pkg/config"
-	"github.com/qingyangcx/feature-flag/pkg/dao"
-	"github.com/qingyangcx/feature-flag/pkg/handler"
-	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/config"
+	"github.com/iterate-daily/feature-flag/pkg/dao"
+	"github.com/iterate-daily/feature-flag/pkg/handler"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
 
 	"github.com/gin-gonic/gin"
 )

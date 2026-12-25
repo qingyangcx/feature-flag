@@ -7,12 +7,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/logger"
-	"github.com/qingyangcx/feature-flag/pkg/model"
-	"github.com/qingyangcx/feature-flag/pkg/service/cache"
-	"github.com/qingyangcx/feature-flag/pkg/service/feature_flag"
-	"github.com/qingyangcx/feature-flag/pkg/service/split"
+	"github.com/iterate-daily/feature-flag/pkg/constant"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/service/cache"
+	"github.com/iterate-daily/feature-flag/pkg/service/feature_flag"
+	"github.com/iterate-daily/feature-flag/pkg/service/split"
 
 	"github.com/gin-gonic/gin"
 )

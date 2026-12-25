@@ -1,4 +1,4 @@
-module github.com/qingyangcx/feature-flag
+module github.com/iterate-daily/feature-flag
 
 go 1.27.5
 

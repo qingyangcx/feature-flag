@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
 )
 
 type Database struct {

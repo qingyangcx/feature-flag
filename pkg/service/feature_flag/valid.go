@@ -6,8 +6,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/constant"
+	"github.com/iterate-daily/feature-flag/pkg/model"
 )
 
 func ValidateFeatureCreate(feature *model.Feature) model.Error {

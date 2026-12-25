@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/constant"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
 )
 
 const listsFeature = `{"name": "lists", "key": "lists", "namespace": "web", "valid": true, "blacklist": ["black-1", "black-2"], "feature_values": [

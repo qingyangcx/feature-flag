@@ -4,9 +4,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/qingyangcx/feature-flag/pkg/hash"
-	"github.com/qingyangcx/feature-flag/pkg/logger"
-	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/hash"
+	"github.com/iterate-daily/feature-flag/pkg/logger"
+	"github.com/iterate-daily/feature-flag/pkg/model"
 )
 
 type Namespace2ID2Feature map[string]map[uint64]*model.Feature

@@ -2,9 +2,9 @@
 
 A small self-hosted feature flag and traffic splitting service in Go, backed by MySQL.
 
-[![CI](https://github.com/qingyangcx/feature-flag/actions/workflows/ci.yml/badge.svg)](https://github.com/qingyangcx/feature-flag/actions/workflows/ci.yml)
-[![Go version](https://img.shields.io/github/go-mod/go-version/qingyangcx/feature-flag)](go.mod)
-[![License](https://img.shields.io/github/license/qingyangcx/feature-flag)](LICENSE)
+[![CI](https://github.com/iterate-daily/feature-flag/actions/workflows/ci.yml/badge.svg)](https://github.com/iterate-daily/feature-flag/actions/workflows/ci.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/iterate-daily/feature-flag)](go.mod)
+[![License](https://img.shields.io/github/license/iterate-daily/feature-flag)](LICENSE)
 
 ## What it does
 
@@ -89,7 +89,7 @@ You need Go 1.27.5 or newer and MySQL 8.
 2. Put your database settings in `conf/test.json`.
 3. Start the service: `make run`
 
-To install only the binary, run `go install github.com/qingyangcx/feature-flag/cmd/feature-flag@latest`. Start it with `feature-flag --work_dir="$(pwd)" --config_file=conf/test.json`.
+To install only the binary, run `go install github.com/iterate-daily/feature-flag/cmd/feature-flag@latest`. Start it with `feature-flag --work_dir="$(pwd)" --config_file=conf/test.json`.
 
 The service loads all valid features before it accepts requests. If that fails, it logs the reason and exits.
 

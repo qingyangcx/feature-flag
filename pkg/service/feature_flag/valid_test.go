@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/model"
+	"github.com/iterate-daily/feature-flag/pkg/constant"
+	"github.com/iterate-daily/feature-flag/pkg/model"
 )
 
 func ptr[T any](v T) *T {
