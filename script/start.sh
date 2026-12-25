@@ -46,7 +46,8 @@ shift $(($OPTIND - 1))
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-BUILD_TAR=$(ls "${PROJECT_NAME}"*)
+# The names contain the build time, so the last one is the latest.
+BUILD_TAR=$(ls "${PROJECT_NAME}_${VERSION}"*.tar.gz | tail -n 1)
 info "BUILD_TAR=${BUILD_TAR}"
 
 if [ -z "$BUILD_TAR" ]; then
