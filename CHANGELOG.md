@@ -4,6 +4,13 @@ This file follows the format of [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-26
+
+### Changed
+
+- The Go module path is now `github.com/iterate-daily/feature-flag`, because the GitHub account was renamed. If you import a package from this module, change the path in your imports and in `go.mod`.
+- Versions 0.1.0 to 0.1.4 still declare the old path, so `go install` and `go get` with the new path only work from 0.1.5. The service itself is the same as 0.1.4.
+
 ## [0.1.4] - 2026-12-26
 
 ### Security
@@ -93,7 +100,7 @@ First tagged release.
 
 ### Changed
 
-- The Go module path is now `github.com/qingyangcx/feature-flag`.
+- The Go module path is now the GitHub address of this repository.
 - `script/build.sh` uses the `GOPROXY` from your environment instead of a fixed one.
 
 ### Fixed
@@ -107,9 +114,10 @@ First tagged release.
 
 - The old `docker/` directory and the editor settings in `.vscode/`.
 
-[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.4...HEAD
-[0.1.4]: https://github.com/qingyangcx/feature-flag/compare/v0.1.3...v0.1.4
-[0.1.3]: https://github.com/qingyangcx/feature-flag/compare/v0.1.2...v0.1.3
-[0.1.2]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...v0.1.2
-[0.1.1]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/qingyangcx/feature-flag/releases/tag/v0.1.0
+[Unreleased]: https://github.com/iterate-daily/feature-flag/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/iterate-daily/feature-flag/compare/v0.1.4...v0.1.5
+[0.1.4]: https://github.com/iterate-daily/feature-flag/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/iterate-daily/feature-flag/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/iterate-daily/feature-flag/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/iterate-daily/feature-flag/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/iterate-daily/feature-flag/releases/tag/v0.1.0
