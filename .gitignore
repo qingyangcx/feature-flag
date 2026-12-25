@@ -25,3 +25,10 @@ go.work.sum
 .env
 
 log
+
+# Build output
+/bin/
+/build/
+
+# Editor settings
+.vscode/
