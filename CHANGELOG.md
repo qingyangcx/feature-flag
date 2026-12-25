@@ -4,6 +4,17 @@ This file follows the format of [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-26
+
+### Security
+
+- `GET /split` no longer shows other identities. Before, a blacklist or whitelist hit returned the full list in `reason`, so any caller that hit a list could see everyone else in it. All earlier versions are affected.
+- The log lines for requests no longer contain blacklists or whitelists, only how many identities they have. Log files written by earlier versions can still contain full lists. A database write that fails or is slow still prints its SQL, which can include the list, to standard output.
+
+### Changed
+
+- `reason` in the `GET /split` response is now only `hit blacklist`, `hit whitelist`, `hit by hash` or `hit nothing`. Before, the first two were followed by the list, for example `hit blacklist=[alice bob]`. `reason_type` is the same as before. If your application reads `reason`, use `reason_type` instead.
+
 ## [0.1.3] - 2026-12-26
 
 ### Fixed
@@ -96,7 +107,8 @@ First tagged release.
 
 - The old `docker/` directory and the editor settings in `.vscode/`.
 
-[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/qingyangcx/feature-flag/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/qingyangcx/feature-flag/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...v0.1.1

@@ -257,14 +257,14 @@ If the feature does not have a value with this ID, the status is 404:
 | `identity` | yes | For example a user ID |
 | `feature_id` | no | Leave it out to get a value for every feature in the namespace |
 
-See the [quick start](#quick-start) for an example. `reason_type` tells you why a value was chosen:
+See the [quick start](#quick-start) for an example. `reason_type` and `reason` tell you why a value was chosen. They never contain the blacklist or a whitelist.
 
-| `reason_type` | Meaning |
-| --- | --- |
-| 0 | Nothing matched, default value |
-| 1 | Blacklist, default value |
-| 2 | Whitelist |
-| 3 | Hash bucket |
+| `reason_type` | `reason` | Meaning |
+| --- | --- | --- |
+| 0 | `hit nothing` | Nothing matched, default value |
+| 1 | `hit blacklist` | Blacklist, default value |
+| 2 | `hit whitelist` | Whitelist |
+| 3 | `hit by hash` | Hash bucket |
 
 ## Configuration
 
