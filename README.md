@@ -83,11 +83,15 @@ curl -X GET 127.0.0.1:8000/split \
 
 ### Run from source
 
-You need Go (see `go.mod` for the version) and MySQL 8.
+You need Go 1.27.5 or newer and MySQL 8.
 
 1. Create the database and tables: `mysql -u root -p < sql/init.sql`
 2. Put your database settings in `conf/test.json`.
 3. Start the service: `make run`
+
+To install only the binary, run `go install github.com/qingyangcx/feature-flag/cmd/feature-flag@latest`. Start it with `feature-flag --work_dir="$(pwd)" --config_file=conf/test.json`.
+
+The service loads all valid features before it accepts requests. If that fails, it logs the reason and exits.
 
 ## HTTP API
 
@@ -100,7 +104,7 @@ The API has no authentication. Run it on a private network.
 | `POST` | `/feature` | Create a feature with its values |
 | `GET` | `/feature/:id` | Get one feature |
 | `GET` | `/features` | List features |
-| `PATCH` | `/feature/:id` | Replace the blacklist of a feature |
+| `PATCH` | `/feature/:id` | Turn a feature on or off, change its name or blacklist |
 | `POST` | `/feature_value` | Add a value to a feature |
 | `PATCH` | `/feature_value/:id` | Change a value |
 | `GET` | `/split` | Get the value for an identity |
@@ -112,7 +116,7 @@ Every response has an `error` object. `code` is 0 on success, with HTTP status 2
 | 0 | OK |
 | 1 | General error, see `reason` |
 | 2 | The feature has no values |
-| 3 | Total traffic is over 1000 |
+| 3 | The traffic of a value, or the total, is over 1000 |
 | 4 | No value is marked as default |
 | 5 | Feature name is empty |
 | 6 | Feature key is empty |
@@ -127,10 +131,12 @@ See the [quick start](#quick-start) for a full example.
 | `namespace` | yes | `GET /split` looks features up by namespace |
 | `valid` | yes | Only features with `true` are used for splits |
 | `blacklist` | no | Identities that always get the default value |
-| `feature_values[].value` | yes | The string returned to your application |
+| `feature_values[].value` | yes | The string returned to your application. No duplicates in one feature. |
 | `feature_values[].traffic` | yes | 0 to 1000 |
 | `feature_values[].whitelist` | no | Identities that always get this value |
 | `feature_values[].default` | one value | Mark exactly one value with `true` |
+
+An identity can be in only one list of a feature: the blacklist or one of the whitelists. This rule also applies when you change a feature or its values.
 
 ### `GET /feature/:id`
 
@@ -176,41 +182,47 @@ No body. Response:
 
 ### `GET /features`
 
-All filters are optional, but the body is not: send `{}` to list everything. `name` and `key` match any part of the text.
+All filters are optional, but the body is not: send `{}` to list everything. `name` and `key` match any part of the text, `namespace` must match exactly.
 
 ```json
-{"ids": [21], "name": "demo", "key": "demo", "valid": true}
+{"ids": [21], "name": "demo", "key": "demo", "namespace": "demo", "valid": true}
 ```
 
-The response is `{"features": [...], "error": {...}}`, with each feature in the format shown above. The request also accepts `namespace`, but it does not filter by it yet.
+The response is `{"features": [...], "error": {...}}`, with each feature in the format shown above.
 
 ### `PATCH /feature/:id`
 
-Replaces the blacklist. Other fields are ignored.
+Send only the fields you want to change. Fields you leave out stay as they are.
+
+| Field | Notes |
+| --- | --- |
+| `valid` | `false` turns the feature off, `true` turns it on again |
+| `name` | An empty name is ignored |
+| `blacklist` | Replaces the whole list. Send `[]` to clear it. |
 
 ```json
-{"blacklist": ["mallory"]}
+{"valid": false, "blacklist": ["mallory"]}
 ```
 
 ```json
 {"error":{"code":0,"reason":""}}
 ```
 
-If the blacklist is already the same, the call can return code 1 with "no row affected".
+While a feature is off, `GET /split` does not find it and returns status 400 if you ask for it by ID. Your application needs its own fallback for that case.
+
+`key` and `namespace` can not be changed: a request with a different key or namespace returns an error. To change values, use `PATCH /feature_value/:id`; `feature_values` is ignored here.
 
 ### `POST /feature_value`
 
-Adds a value to an existing feature. All fields except `whitelist` are required, and `default` must be `false`. The value must be new for this feature, and an identity can be on the whitelist of only one value.
+Adds a value to an existing feature. `feature_id`, `value` and `traffic` are required, and the value must be new for this feature. You can leave out `default` or set it to `false`; a feature keeps the default value it was created with.
 
 ```json
-{"feature_id": 21, "value": "value3", "traffic": 100, "whitelist": [], "default": false}
+{"feature_id": 21, "value": "value3", "traffic": 100, "whitelist": []}
 ```
 
 ```json
-{"feature_value_id":null,"error":{"code":0,"reason":""}}
+{"feature_value_id":21,"error":{"code":0,"reason":""}}
 ```
-
-`feature_value_id` is always `null` for now. Use `GET /feature/:id` to find the new ID.
 
 ### `PATCH /feature_value/:id`
 

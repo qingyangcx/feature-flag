@@ -2,7 +2,7 @@
 
 ## Build and test
 
-You need the Go version from `go.mod` or newer. The tests do not need a database.
+You need Go 1.27.5 or newer. The tests do not need a database.
 
 ```sh
 make build

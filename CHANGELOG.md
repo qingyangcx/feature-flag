@@ -4,6 +4,30 @@ This file follows the format of [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+### Fixed
+
+- `GET /split` no longer returns 500 right after startup. The service loads all valid features before it accepts requests, and exits with a clear log if that fails.
+- `POST /feature` returns 400 instead of 500 if a value is `null` or has no traffic.
+- `POST /feature` rejects more than one default value, duplicate values, and an identity in more than one list (blacklist or whitelists).
+- Very large traffic numbers no longer wrap around and pass the limit check.
+- `POST /feature_value` works without `default`, returns the ID of the new value, and shows the correct total in its over-limit message.
+- `GET /features` filters by `namespace`.
+- `PATCH /feature/:id` succeeds when nothing changes.
+
+### Changed
+
+- `PATCH /feature/:id` can change `valid` and `name`, not only `blacklist`. Fields you leave out stay as they are. Before, leaving out `blacklist` cleared it; send `[]` to do that now.
+- `PATCH /feature/:id` returns an error for a different `key` or `namespace`. Before, they were ignored.
+- `PATCH /feature/:id` and the `/feature_value` routes return an error if an identity would be in both the blacklist and a whitelist.
+- `PATCH /feature_value/:id` returns an error if another value of the feature has the same content.
+- Some error messages are reworded.
+- The main package moved to `cmd/feature-flag`, so `go install` gives a binary named `feature-flag`.
+- Go 1.21.3 to 1.27.5.
+- gin 1.9.1 to 1.12.0, gorm 1.25.9 to 1.31.2, gorm MySQL driver 1.5.6 to 1.6.0, logrus 1.9.3 to 1.10.2, and their indirect dependencies.
+- Hashing uses the streaming API of murmur3, which passes the pointer checks of `go test -race`. Users keep the values they had.
+
 ## [0.1.0] - 2026-12-26
 
 First tagged release.
@@ -33,5 +57,6 @@ First tagged release.
 
 - The old `docker/` directory and the editor settings in `.vscode/`.
 
-[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/qingyangcx/feature-flag/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/qingyangcx/feature-flag/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/qingyangcx/feature-flag/releases/tag/v0.1.0
