@@ -46,7 +46,7 @@ shift $(($OPTIND - 1))
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-BUILD_TAR=$(ls "${PROJECT_NAME}*")
+BUILD_TAR=$(ls "${PROJECT_NAME}"*)
 info "BUILD_TAR=${BUILD_TAR}"
 
 if [ -z "$BUILD_TAR" ]; then

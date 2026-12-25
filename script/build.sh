@@ -1,6 +1,5 @@
 #!/bin/bash
 
-export GOPROXY=https://proxy.golang.com.cn,direct
 BASE_DIR=$(dirname "${BASH_SOURCE[0]}")"/.."
 BASE_DIR_PATH=$(cd ${BASE_DIR} && pwd)
 
