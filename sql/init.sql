@@ -1,4 +1,5 @@
 create database feature_flag;
+USE feature_flag;
 
 CREATE TABLE `feature` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
