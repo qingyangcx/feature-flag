@@ -1,4 +1,5 @@
-FROM golang:1.27-alpine AS builder
+# Keep this version the same as in go.mod.
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
