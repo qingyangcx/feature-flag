@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          if [ -n "$files" ]; then
+            echo "Run gofmt on:"
+            echo "$files"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go build ./...
+      # See the Makefile for why murmur3 is built without pointer checks.
+      - run: go test -race -cover -gcflags=github.com/spaolacci/murmur3=-d=checkptr=0 ./...
+
+  # Starts the stack from docker-compose.yml and runs the README example.
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Create a feature and split
+        run: |
+          set -euo pipefail
+          sleep 2
+          curl -sS --fail-with-body 127.0.0.1:8000/feature \
+            -H 'Content-Type: application/json' \
+            -d '{
+              "name": "feature_demo",
+              "key": "feature_demo_key",
+              "namespace": "demo",
+              "valid": true,
+              "blacklist": [],
+              "feature_values": [
+                {"value": "value1", "traffic": 600, "whitelist": [], "default": true},
+                {"value": "value2", "traffic": 400, "whitelist": []}
+              ]
+            }' | tee create.json
+          jq -e '.feature_id == 21 and .error.code == 0' create.json
+          sleep 2
+          curl -sS --fail-with-body -X GET 127.0.0.1:8000/split \
+            -H 'Content-Type: application/json' \
+            -d '{"namespace": "demo", "identity": "test", "feature_id": 21}' | tee split.json
+          jq -e '.feature_values[0].value == "value2" and .feature_values[0].reason_type == 3' split.json
+      - if: failure()
+        run: docker compose logs
