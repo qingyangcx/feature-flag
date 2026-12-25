@@ -3,7 +3,6 @@
 A small self-hosted feature flag and traffic splitting service in Go, backed by MySQL.
 
 [![CI](https://github.com/qingyangcx/feature-flag/actions/workflows/ci.yml/badge.svg)](https://github.com/qingyangcx/feature-flag/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/qingyangcx/feature-flag)](https://goreportcard.com/report/github.com/qingyangcx/feature-flag)
 [![Go version](https://img.shields.io/github/go-mod/go-version/qingyangcx/feature-flag)](go.mod)
 [![License](https://img.shields.io/github/license/qingyangcx/feature-flag)](LICENSE)
 
