@@ -74,7 +74,7 @@ func (h *Handler) HandleCreateFeature(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(kTimeOutMilliSec))
 	defer cancel()
-	logger.Logger.Infof("create feature=%+v", req)
+	logger.Logger.Infof("create feature: %s", describeFeature((*model.Feature)(&req)))
 	rsp.FeatureID, rsp.Error = h.featureFlagService.CreateFeatureFlag(ctx, (*model.Feature)(&req))
 	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
@@ -99,7 +99,7 @@ func (h *Handler) HandleModifyFeature(c *gin.Context) {
 	req.ID = id
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(kTimeOutMilliSec))
 	defer cancel()
-	logger.Logger.Infof("modify feature=%+v", req)
+	logger.Logger.Infof("modify feature: %s", describeFeature((*model.Feature)(&req)))
 	rsp.Error = h.featureFlagService.ModifyFeatureFlag(ctx, (*model.Feature)(&req))
 	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
@@ -162,7 +162,7 @@ func (h *Handler) HandleModifyFeatureValue(c *gin.Context) {
 	req.ID = valueID
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(kTimeOutMilliSec))
 	defer cancel()
-	logger.Logger.Infof("modify feature value=%+v", req)
+	logger.Logger.Infof("modify feature value: %s", describeValue((*model.FeatureValue)(&req)))
 	rsp.Error = h.featureFlagService.ModifyFeatureValue(ctx, (*model.FeatureValue)(&req))
 	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }
@@ -246,7 +246,7 @@ func (h *Handler) HandleCreateFeatureValue(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(kTimeOutMilliSec))
 	defer cancel()
-	logger.Logger.Infof("create feature value=%+v", req)
+	logger.Logger.Infof("create feature value: %s", describeValue((*model.FeatureValue)(&req)))
 	rsp.FeatureValueID, rsp.Error = h.featureFlagService.CreateFeatureValue(ctx, (*model.FeatureValue)(&req))
 	c.JSON(httpStatus(rsp.Error.Code), rsp)
 }

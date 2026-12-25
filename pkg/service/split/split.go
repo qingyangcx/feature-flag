@@ -1,8 +1,6 @@
 package split
 
 import (
-	"fmt"
-
 	"github.com/qingyangcx/feature-flag/pkg/constant"
 	"github.com/qingyangcx/feature-flag/pkg/hash"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
@@ -18,10 +16,10 @@ func NewSplitService() *SplitService {
 
 func (s *SplitService) SplitAll(identity string, featureMap map[uint64]*model.Feature) []*model.SplitValue {
 	splitValues := make([]*model.SplitValue, 0)
-	for _, feature := range featureMap {
+	for id, feature := range featureMap {
 		splitValue := s.SplitOne(identity, feature)
 		if splitValue == nil {
-			logger.Logger.Errorf("split value nil, identity=%s,feature=%+v", identity, feature)
+			logger.Logger.Errorf("split value nil, identity=%s, feature id=%d", identity, id)
 			continue
 		}
 		splitValues = append(splitValues, splitValue)
@@ -33,18 +31,19 @@ func (s *SplitService) SplitOne(identity string, feature *model.Feature) (splitV
 	if feature == nil || feature.DefaultValue == nil {
 		return
 	}
+	// The reason goes to the caller and the log, so it must not name other identities.
 	splitValue = &model.SplitValue{}
 	splitValue.SetValue(feature.DefaultValue)
 	splitValue.Reason = "hit nothing"
 	if s.blacklistFilter(identity, feature.BlacklistSet) {
-		splitValue.Reason = fmt.Sprintf("hit blacklist=%v", feature.Blacklist)
+		splitValue.Reason = "hit blacklist"
 		splitValue.ReasonType = constant.ReasonTypeBlacklist
 		return
 	}
 	featureValue := s.whitelistFilter(identity, feature.FeatureValues)
 	if featureValue != nil {
 		splitValue.SetValue(featureValue)
-		splitValue.Reason = fmt.Sprintf("hit whitelist=%v", featureValue.Whitelist)
+		splitValue.Reason = "hit whitelist"
 		splitValue.ReasonType = constant.ReasonTypeWhitelist
 		return
 	}

@@ -60,14 +60,14 @@ func TestSplitOne(t *testing.T) {
 			identity: "blocked",
 			feature:  newFeature(1, []string{"blocked"}, newValue(10, "off", 0), newValue(11, "on", 1000)),
 			want: model.SplitValue{FeatureID: testFeatureID, ValueID: 10, Value: "off",
-				Reason: "hit blacklist=[blocked]", ReasonType: constant.ReasonTypeBlacklist},
+				Reason: "hit blacklist", ReasonType: constant.ReasonTypeBlacklist},
 		},
 		{
 			name:     "blacklist takes priority over whitelist",
 			identity: "both",
 			feature:  newFeature(1, []string{"both"}, newValue(10, "off", 0), newValue(11, "on", 1000, "both")),
 			want: model.SplitValue{FeatureID: testFeatureID, ValueID: 10, Value: "off",
-				Reason: "hit blacklist=[both]", ReasonType: constant.ReasonTypeBlacklist},
+				Reason: "hit blacklist", ReasonType: constant.ReasonTypeBlacklist},
 		},
 		{
 			// "on" has no traffic, so it can only come from the whitelist.
@@ -75,7 +75,7 @@ func TestSplitOne(t *testing.T) {
 			identity: "tester",
 			feature:  newFeature(1, nil, newValue(10, "off", 1000), newValue(11, "on", 0, "tester")),
 			want: model.SplitValue{FeatureID: testFeatureID, ValueID: 11, Value: "on",
-				Reason: "hit whitelist=[tester]", ReasonType: constant.ReasonTypeWhitelist},
+				Reason: "hit whitelist", ReasonType: constant.ReasonTypeWhitelist},
 		},
 		{
 			name:     "hash returns the value that owns the bucket",
