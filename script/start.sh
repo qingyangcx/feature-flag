@@ -28,7 +28,7 @@ function usage() {
     echo "---------------------------------------"
     echo " Usage: ${SCRIPT_NAME} [options...]"
     echo "  "
-    echo " -m <mode>          running mode, prod/uat/prod_unicom."
+    echo " -m <mode>          running mode, prod/uat/test."
     echo " -v <version>       software version used, example:2024_04_22_1620, default use lastest."
     echo " -h                 help."
     echo "---------------------------------------"
