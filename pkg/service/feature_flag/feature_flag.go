@@ -6,17 +6,26 @@ import (
 	"fmt"
 
 	"github.com/qingyangcx/feature-flag/pkg/constant"
-	"github.com/qingyangcx/feature-flag/pkg/dao"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
-type FeatureService struct {
-	dao *dao.Dao
+// Store is the part of the dao that the service needs.
+type Store interface {
+	CreateFeature(ctx context.Context, feature *model.Feature) error
+	ModifyFeature(ctx context.Context, id uint64, conditions map[string]interface{}) error
+	GetFeature(feature *model.Feature) error
+	GetFeatureList2(conditions [][2]interface{}) ([]*model.Feature, error)
+	CreateFeatureValue(ctx context.Context, featureValue *model.FeatureValue) error
+	ModifyFeatureValue(ctx context.Context, featureValue *model.FeatureValue, conditions map[string]interface{}) error
 }
 
-func NewFeatureService() *FeatureService {
-	return &FeatureService{dao: dao.NewDao()}
+type FeatureService struct {
+	dao Store
+}
+
+func NewFeatureService(store Store) *FeatureService {
+	return &FeatureService{dao: store}
 }
 
 func (s *FeatureService) CreateFeatureFlag(ctx context.Context, feature *model.Feature) (*uint64, model.Error) {
@@ -31,8 +40,42 @@ func (s *FeatureService) CreateFeatureFlag(ctx context.Context, feature *model.F
 	return &feature.ID, model.Error{Code: constant.OK}
 }
 
+// ModifyFeatureFlag changes the name, valid flag and blacklist. Fields that are
+// not set stay as they are. The key and namespace are fixed: a new key would
+// assign users to other values, a new namespace would break existing callers.
 func (s *FeatureService) ModifyFeatureFlag(ctx context.Context, feature *model.Feature) model.Error {
-	err := s.dao.ModifyFeature(ctx, feature)
+	current := &model.Feature{}
+	current.ID = feature.ID
+	if err := s.dao.GetFeature(current); err != nil {
+		return model.Error{Code: constant.Error, Reason: err.Error()}
+	}
+	if feature.Key != "" && feature.Key != current.Key {
+		return model.Error{Code: constant.Error, Reason: "feature key can not be changed"}
+	}
+	if feature.Namespace != "" && feature.Namespace != current.Namespace {
+		return model.Error{Code: constant.Error, Reason: "feature namespace can not be changed"}
+	}
+	conditions := make(map[string]interface{})
+	if feature.Name != "" {
+		conditions["name"] = feature.Name
+	}
+	if feature.Valid != nil {
+		conditions["valid"] = *feature.Valid
+	}
+	if feature.Blacklist != nil {
+		if errModel := ValidateBlacklist(feature.Blacklist, current); errModel.Code != constant.OK {
+			return errModel
+		}
+		blacklist, err := json.Marshal(feature.Blacklist)
+		if err != nil {
+			return model.Error{Code: constant.Error, Reason: err.Error()}
+		}
+		conditions["blacklist"] = blacklist
+	}
+	if len(conditions) == 0 {
+		return model.Error{Code: constant.OK}
+	}
+	err := s.dao.ModifyFeature(ctx, feature.ID, conditions)
 	if err != nil {
 		return model.Error{Code: constant.Error, Reason: err.Error()}
 	}
@@ -55,6 +98,10 @@ func (s *FeatureService) ModifyFeatureValue(ctx context.Context, featureValue *m
 		conditions["traffic"] = *featureValue.Traffic
 	}
 	if featureValue.Value != "" {
+		errModel := ValidateValue(featureValue, feature)
+		if errModel.Code != constant.OK {
+			return errModel
+		}
 		conditions["feature_value"] = featureValue.Value
 	}
 	if featureValue.Whitelist != nil {
@@ -106,6 +153,12 @@ func (s *FeatureService) GetFeatureList(ctx context.Context, req *model.GetFeatu
 		condition[1] = fmt.Sprintf("%%%s%%", req.Name)
 		conditions = append(conditions, condition)
 	}
+	if req.Namespace != "" {
+		var condition [2]interface{}
+		condition[0] = "namespace = ?"
+		condition[1] = req.Namespace
+		conditions = append(conditions, condition)
+	}
 	if req.Valid != nil {
 		var condition [2]interface{}
 		condition[0] = "valid = ?"
@@ -122,10 +175,10 @@ func (s *FeatureService) GetFeatureList(ctx context.Context, req *model.GetFeatu
 	return
 }
 
-func (s *FeatureService) CreateFeatureValue(ctx context.Context, featureValue *model.FeatureValue) (errorModel model.Error) {
+func (s *FeatureService) CreateFeatureValue(ctx context.Context, featureValue *model.FeatureValue) (id *uint64, errorModel model.Error) {
 	errorModel.Code = constant.OK
 	if featureValue == nil || featureValue.FeatureID == nil {
-		return model.Error{Code: constant.Error}
+		return nil, model.Error{Code: constant.Error, Reason: "lack of feature_id"}
 	}
 	feature := &model.Feature{}
 	feature.ID = *featureValue.FeatureID
@@ -145,6 +198,7 @@ func (s *FeatureService) CreateFeatureValue(ctx context.Context, featureValue *m
 		logger.Logger.Errorf("create feature value=%v failed: %v", featureValue, err)
 		errorModel.Code = constant.Error
 		errorModel.Reason = err.Error()
+		return
 	}
-	return
+	return &featureValue.ID, errorModel
 }

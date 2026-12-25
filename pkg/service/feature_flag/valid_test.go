@@ -16,10 +16,15 @@ func newValue(id uint64, value string, traffic uint32, whitelist ...string) *mod
 	return &model.FeatureValue{ID: id, Value: value, Traffic: &traffic, Whitelist: whitelist}
 }
 
-func newDefaultValue(id uint64, value string, traffic uint32) *model.FeatureValue {
-	featureValue := newValue(id, value, traffic)
+func newDefaultValue(id uint64, value string, traffic uint32, whitelist ...string) *model.FeatureValue {
+	featureValue := newValue(id, value, traffic, whitelist...)
 	featureValue.Default = ptr(true)
 	return featureValue
+}
+
+func withBlacklist(feature *model.Feature, blacklist ...string) *model.Feature {
+	feature.Blacklist = blacklist
+	return feature
 }
 
 func newFeature(values ...*model.FeatureValue) *model.Feature {
@@ -72,21 +77,44 @@ func TestValidateFeatureCreate(t *testing.T) {
 			feature: newFeature(newDefaultValue(0, "a", 600), newValue(0, "b", 401)),
 			want:    model.Error{Code: constant.TrafficOverflow, Reason: "total traffic=1001 exceeds limit=1000"},
 		},
-		// Known issues: the cases below record current behaviour, not intended behaviour.
 		{
-			// More than one default is accepted. The cache then uses the last one.
-			name:    "known issue: several default values accepted",
-			feature: newFeature(newDefaultValue(0, "a", 600), newDefaultValue(0, "b", 400)),
-		},
-		{
-			// ValidateFeatureValueCreate rejects duplicates, this function does not.
-			name:    "known issue: duplicate values accepted",
-			feature: newFeature(newDefaultValue(0, "a", 600), newValue(0, "a", 400)),
-		},
-		{
-			// The uint32 sum wraps around to 0 and passes the limit check.
-			name:    "known issue: traffic sum wraps around",
+			name:    "one value over the limit does not wrap around",
 			feature: newFeature(newDefaultValue(0, "a", math.MaxUint32), newValue(0, "b", 1)),
+			want:    model.Error{Code: constant.TrafficOverflow, Reason: "traffic=4294967295 exceeds limit=1000"},
+		},
+		{
+			name:    "missing traffic",
+			feature: newFeature(newDefaultValue(0, "a", 600), &model.FeatureValue{Value: "b"}),
+			want:    model.Error{Code: constant.Error, Reason: "traffic missing for feature value=b"},
+		},
+		{
+			name:    "null value",
+			feature: newFeature(newDefaultValue(0, "a", 600), nil),
+			want:    model.Error{Code: constant.Error, Reason: "feature value is null"},
+		},
+		{
+			name:    "several default values",
+			feature: newFeature(newDefaultValue(0, "a", 600), newDefaultValue(0, "b", 400)),
+			want:    model.Error{Code: constant.Error, Reason: "only one feature value can be default, got 2"},
+		},
+		{
+			name:    "duplicate values",
+			feature: newFeature(newDefaultValue(0, "a", 600), newValue(0, "a", 400)),
+			want:    model.Error{Code: constant.Error, Reason: "feature value=a already exists"},
+		},
+		{
+			name:    "separate whitelists and blacklist",
+			feature: withBlacklist(newFeature(newDefaultValue(0, "a", 600, "alice", "alice"), newValue(0, "b", 400, "bob")), "mallory"),
+		},
+		{
+			name:    "identity in two whitelists",
+			feature: newFeature(newDefaultValue(0, "a", 600, "alice"), newValue(0, "b", 400, "bob", "alice")),
+			want:    model.Error{Code: constant.Error, Reason: "identity=alice is in more than one whitelist"},
+		},
+		{
+			name:    "identity in blacklist and whitelist",
+			feature: withBlacklist(newFeature(newDefaultValue(0, "a", 600), newValue(0, "b", 400, "bob")), "bob"),
+			want:    model.Error{Code: constant.Error, Reason: "identity=bob is in both the blacklist and a whitelist"},
 		},
 	}
 	for _, tt := range tests {
@@ -102,17 +130,6 @@ func TestValidateFeatureCreateFillsDefault(t *testing.T) {
 	if got := feature.FeatureValues[1].Default; got == nil || *got {
 		t.Errorf("missing default flag should be set to false, got %v", got)
 	}
-}
-
-// Known issue: a value without traffic panics instead of returning an error.
-// This records current behaviour. Change it when the validation is fixed.
-func TestValidateFeatureCreateNilTrafficPanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("expected a panic for nil traffic")
-		}
-	}()
-	ValidateFeatureCreate(newFeature(&model.FeatureValue{Value: "a", Default: ptr(true)}))
 }
 
 func TestValidateTraffic(t *testing.T) {
@@ -131,6 +148,19 @@ func TestValidateTraffic(t *testing.T) {
 			feature:      feature,
 			want:         model.Error{Code: constant.TrafficOverflow, Reason: "total traffic=1001 exceeds limit=1000"},
 		},
+		{
+			// 600 + (MaxUint32 - 599) is 0 in uint32.
+			name:         "over the limit does not wrap around",
+			featureValue: newValue(2, "b", math.MaxUint32-599),
+			feature:      feature,
+			want:         model.Error{Code: constant.TrafficOverflow, Reason: "traffic=4294966696 exceeds limit=1000"},
+		},
+		{
+			name:         "missing traffic",
+			featureValue: &model.FeatureValue{ID: 2, Value: "b"},
+			feature:      feature,
+			want:         model.Error{Code: constant.Error, Reason: "traffic missing for feature value=b"},
+		},
 		{name: "nil feature value", feature: feature, want: invalid},
 		{name: "nil feature", featureValue: newValue(2, "b", 400), want: invalid},
 	}
@@ -141,8 +171,60 @@ func TestValidateTraffic(t *testing.T) {
 	}
 }
 
+func TestValidateValue(t *testing.T) {
+	feature := newFeature(newDefaultValue(1, "a", 600), newValue(2, "b", 400))
+	invalid := model.Error{Code: constant.Error, Reason: "invalid feature"}
+	tests := []struct {
+		name         string
+		featureValue *model.FeatureValue
+		feature      *model.Feature
+		want         model.Error
+	}{
+		{name: "new content", featureValue: newValue(2, "c", 400), feature: feature},
+		{name: "same content", featureValue: newValue(2, "b", 400), feature: feature},
+		{
+			name:         "content of another value",
+			featureValue: newValue(2, "a", 400),
+			feature:      feature,
+			want:         model.Error{Code: constant.Error, Reason: "feature value=a already exists"},
+		},
+		{name: "nil feature value", feature: feature, want: invalid},
+		{name: "nil feature", featureValue: newValue(2, "b", 400), want: invalid},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkError(t, ValidateValue(tt.featureValue, tt.feature), tt.want)
+		})
+	}
+}
+
+func TestValidateBlacklist(t *testing.T) {
+	feature := newFeature(newDefaultValue(1, "a", 600, "alice"), newValue(2, "b", 400, "bob"))
+	tests := []struct {
+		name      string
+		blacklist []string
+		feature   *model.Feature
+		want      model.Error
+	}{
+		{name: "no conflict", blacklist: []string{"mallory"}, feature: feature},
+		{name: "empty blacklist", feature: feature},
+		{
+			name:      "identity in a whitelist",
+			blacklist: []string{"mallory", "bob"},
+			feature:   feature,
+			want:      model.Error{Code: constant.Error, Reason: "identity=bob is in both the blacklist and a whitelist"},
+		},
+		{name: "nil feature", want: model.Error{Code: constant.Error, Reason: "invalid feature"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkError(t, ValidateBlacklist(tt.blacklist, tt.feature), tt.want)
+		})
+	}
+}
+
 func TestValidateWhitelist(t *testing.T) {
-	feature := newFeature(newValue(1, "a", 600, "alice"), newValue(2, "b", 400, "bob"))
+	feature := withBlacklist(newFeature(newValue(1, "a", 600, "alice"), newValue(2, "b", 400, "bob")), "mallory")
 	invalid := model.Error{Code: constant.Error, Reason: "invalid feature"}
 	tests := []struct {
 		name         string
@@ -157,7 +239,13 @@ func TestValidateWhitelist(t *testing.T) {
 			name:         "identity on another value",
 			featureValue: newValue(2, "b", 400, "bob", "alice"),
 			feature:      feature,
-			want:         model.Error{Code: constant.Error, Reason: "whitelist=alice conflicts,need remove"},
+			want:         model.Error{Code: constant.Error, Reason: "identity=alice is in more than one whitelist"},
+		},
+		{
+			name:         "identity in the blacklist",
+			featureValue: newValue(2, "b", 400, "mallory"),
+			feature:      feature,
+			want:         model.Error{Code: constant.Error, Reason: "identity=mallory is in both the blacklist and a whitelist"},
 		},
 		{name: "nil feature value", feature: feature, want: invalid},
 		{name: "nil feature", featureValue: newValue(2, "b", 400), want: invalid},
@@ -170,9 +258,7 @@ func TestValidateWhitelist(t *testing.T) {
 }
 
 func TestValidateFeatureValueCreate(t *testing.T) {
-	existing := newDefaultValue(1, "a", 600)
-	existing.Whitelist = []string{"alice"}
-	feature := newFeature(existing)
+	feature := withBlacklist(newFeature(newDefaultValue(1, "a", 600, "alice")), "mallory")
 	notDefault := newValue(0, "b", 400)
 	notDefault.Default = ptr(false)
 	invalid := model.Error{Code: constant.Error, Reason: "feature or feature value invalid"}
@@ -187,7 +273,12 @@ func TestValidateFeatureValueCreate(t *testing.T) {
 		{name: "valid with default set to false", feature: feature, featureValue: notDefault},
 		{name: "nil feature", featureValue: newValue(0, "b", 400), want: invalid},
 		{name: "nil feature value", feature: feature, want: invalid},
-		{name: "nil traffic", feature: feature, featureValue: &model.FeatureValue{Value: "b"}, want: invalid},
+		{
+			name:         "missing traffic",
+			feature:      feature,
+			featureValue: &model.FeatureValue{Value: "b"},
+			want:         model.Error{Code: constant.Error, Reason: "traffic missing for feature value=b"},
+		},
 		{
 			name:         "second default value",
 			feature:      feature,
@@ -201,18 +292,28 @@ func TestValidateFeatureValueCreate(t *testing.T) {
 			want:         model.Error{Code: constant.Error, Reason: "feature value=a already exists"},
 		},
 		{
-			// Known issue: the reason reports the traffic before the new value
-			// is added (600), not the total that exceeds the limit (1001).
 			name:         "traffic over the limit",
 			feature:      feature,
 			featureValue: newValue(0, "b", 401),
-			want:         model.Error{Code: constant.TrafficOverflow, Reason: "total traffic=600 exceeds limit=1000"},
+			want:         model.Error{Code: constant.TrafficOverflow, Reason: "total traffic=1001 exceeds limit=1000"},
+		},
+		{
+			name:         "traffic over the limit does not wrap around",
+			feature:      feature,
+			featureValue: newValue(0, "b", math.MaxUint32-599),
+			want:         model.Error{Code: constant.TrafficOverflow, Reason: "traffic=4294966696 exceeds limit=1000"},
 		},
 		{
 			name:         "whitelist conflict",
 			feature:      feature,
 			featureValue: newValue(0, "b", 400, "alice"),
-			want:         model.Error{Code: constant.Error, Reason: "whitelist=alice conflicts,need remove"},
+			want:         model.Error{Code: constant.Error, Reason: "identity=alice is in more than one whitelist"},
+		},
+		{
+			name:         "whitelisted identity in the blacklist",
+			feature:      feature,
+			featureValue: newValue(0, "b", 400, "mallory"),
+			want:         model.Error{Code: constant.Error, Reason: "identity=mallory is in both the blacklist and a whitelist"},
 		},
 	}
 	for _, tt := range tests {

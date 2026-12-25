@@ -1,13 +1,53 @@
 package cache
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/qingyangcx/feature-flag/pkg/model"
 )
 
-// The tests use a zero Cache because NewCache connects to the database.
+type fakeStore struct {
+	features []*model.Feature
+	err      error
+}
+
+func (s fakeStore) GetFeatureList1(conditions map[string]interface{}) ([]*model.Feature, error) {
+	if !reflect.DeepEqual(conditions, map[string]interface{}{"valid": true}) {
+		return nil, errors.New("the cache must only load valid features")
+	}
+	return s.features, s.err
+}
+
+func TestNewCacheLoadsBeforeReturning(t *testing.T) {
+	c, err := NewCache(fakeStore{features: []*model.Feature{{ID: 1, Namespace: "web"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Get()["web"][1] == nil {
+		t.Error("feature is not cached")
+	}
+}
+
+func TestNewCacheFailsWhenFirstLoadFails(t *testing.T) {
+	want := errors.New("no database")
+	c, err := NewCache(fakeStore{err: want})
+	if c != nil || !errors.Is(err, want) {
+		t.Errorf("NewCache() = %v, %v, want nil, %v", c, err, want)
+	}
+}
+
+func TestLoadKeepsFeaturesOnError(t *testing.T) {
+	c := &Cache{store: fakeStore{err: errors.New("no database")}}
+	c.UpdateFromFeatures([]*model.Feature{{ID: 1, Namespace: "web"}})
+	if err := c.Load(); err == nil {
+		t.Error("Load() = nil, want an error")
+	}
+	if c.Get()["web"][1] == nil {
+		t.Error("cached feature is lost after a failed load")
+	}
+}
 
 func TestUpdateFromFeaturesGroupsByNamespace(t *testing.T) {
 	tests := []struct {
@@ -98,15 +138,4 @@ func TestUpdateReplacesPreviousFeatures(t *testing.T) {
 	if got["new"][2] == nil {
 		t.Error("new feature is not cached")
 	}
-}
-
-// Known issue: Get panics until the first refresh, about one second after start.
-// This records current behaviour. Change it when Get is fixed.
-func TestGetBeforeFirstUpdatePanics(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("expected a panic before the first update")
-		}
-	}()
-	(&Cache{}).Get()
 }

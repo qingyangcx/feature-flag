@@ -4,10 +4,9 @@ import (
 	"fmt"
 
 	"github.com/qingyangcx/feature-flag/pkg/constant"
+	"github.com/qingyangcx/feature-flag/pkg/hash"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 	"github.com/qingyangcx/feature-flag/pkg/model"
-
-	"github.com/spaolacci/murmur3"
 )
 
 type SplitService struct {
@@ -76,7 +75,7 @@ func (s *SplitService) whitelistFilter(identity string, featureValues []*model.F
 }
 
 func (s *SplitService) bucketFilter(identity string, featureValues []*model.FeatureValue, seed uint32) *model.FeatureValue {
-	hashValue := murmur3.Sum32WithSeed([]byte(identity), seed) % constant.TotalTraffic
+	hashValue := hash.Sum32(identity, seed) % constant.TotalTraffic
 	var upperBound uint32 = 0
 	for _, featureValue := range featureValues {
 		upperBound += *featureValue.Traffic

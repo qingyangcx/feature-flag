@@ -25,8 +25,29 @@ type Handler struct {
 	cache              *cache.Cache
 }
 
-func NewHandler() *Handler {
-	return &Handler{featureFlagService: feature_flag.NewFeatureService(), splitService: split.NewSplitService(), cache: cache.NewCache()}
+// Store is implemented by dao.Dao.
+type Store interface {
+	feature_flag.Store
+	cache.Store
+}
+
+// NewHandler loads the feature cache and returns an error if that fails.
+func NewHandler(store Store) (*Handler, error) {
+	featureCache, err := cache.NewCache(store)
+	if err != nil {
+		return nil, err
+	}
+	return &Handler{featureFlagService: feature_flag.NewFeatureService(store), splitService: split.NewSplitService(), cache: featureCache}, nil
+}
+
+func (h *Handler) RegisterRoutes(r gin.IRouter) {
+	r.POST("/feature", h.HandleCreateFeature)
+	r.GET("/features", h.HandleGetFeatureList)
+	r.GET("/feature/:id", h.HandleGetFeature)
+	r.GET("/split", h.HandleSplit)
+	r.PATCH("/feature/:id", h.HandleModifyFeature)
+	r.PATCH("/feature_value/:id", h.HandleModifyFeatureValue)
+	r.POST("/feature_value", h.HandleCreateFeatureValue)
 }
 
 func (h *Handler) HandleCreateFeature(c *gin.Context) {
@@ -233,7 +254,7 @@ func (h *Handler) HandleCreateFeatureValue(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(kTimeOutMilliSec))
 	defer cancel()
 	logger.Logger.Infof("create feature value=%+v", req)
-	rsp.Error = h.featureFlagService.CreateFeatureValue(ctx, (*model.FeatureValue)(&req))
+	rsp.FeatureValueID, rsp.Error = h.featureFlagService.CreateFeatureValue(ctx, (*model.FeatureValue)(&req))
 	if rsp.Error.Code != constant.OK {
 		c.JSON(http.StatusBadRequest, rsp)
 		return

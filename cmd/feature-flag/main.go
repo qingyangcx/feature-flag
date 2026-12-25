@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/qingyangcx/feature-flag/pkg/config"
+	"github.com/qingyangcx/feature-flag/pkg/dao"
 	"github.com/qingyangcx/feature-flag/pkg/handler"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 
@@ -21,18 +22,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	handler := handler.NewHandler()
-	if handler == nil {
-		logger.Logger.Fatal("handler init failed")
+	h, err := handler.NewHandler(dao.NewDao())
+	if err != nil {
+		logger.Logger.Fatalf("load features from the database failed: %v", err)
 	}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.Default()
-	r.POST("/feature", handler.HandleCreateFeature)
-	r.GET("/features", handler.HandleGetFeatureList)
-	r.GET("/feature/:id", handler.HandleGetFeature)
-	r.GET("/split", handler.HandleSplit)
-	r.PATCH("/feature/:id", handler.HandleModifyFeature)
-	r.PATCH("/feature_value/:id", handler.HandleModifyFeatureValue)
-	r.POST("/feature_value", handler.HandleCreateFeatureValue)
+	h.RegisterRoutes(r)
 	r.Run(fmt.Sprintf("0.0.0.0:%d", config.GlobalConfig.FeatureFlag.Port))
 }

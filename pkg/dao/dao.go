@@ -31,15 +31,8 @@ func (dao *Dao) CreateFeature(ctx context.Context, feature *model.Feature) error
 	return dao.db.Create(feature).Error
 }
 
-func (dao *Dao) ModifyFeature(ctx context.Context, feature *model.Feature) error {
-	result := dao.db.Select("blacklist").Updates(feature)
-	if err := result.Error; err != nil {
-		return err
-	}
-	if result.RowsAffected == 0 {
-		return fmt.Errorf("no row affected for feature id=%d", feature.ID)
-	}
-	return nil
+func (dao *Dao) ModifyFeature(ctx context.Context, id uint64, conditions map[string]interface{}) error {
+	return dao.db.Model(&model.Feature{ID: id}).Updates(conditions).Error
 }
 
 func (dao *Dao) ModifyFeatureValue(ctx context.Context, featureValue *model.FeatureValue, conditions map[string]interface{}) error {

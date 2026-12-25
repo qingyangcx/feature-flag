@@ -4,24 +4,42 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/qingyangcx/feature-flag/pkg/dao"
+	"github.com/qingyangcx/feature-flag/pkg/hash"
 	"github.com/qingyangcx/feature-flag/pkg/logger"
 	"github.com/qingyangcx/feature-flag/pkg/model"
-
-	"github.com/spaolacci/murmur3"
 )
 
 type Namespace2ID2Feature map[string]map[uint64]*model.Feature
 
-type Cache struct {
-	featureMap atomic.Pointer[Namespace2ID2Feature]
-	dao        *dao.Dao
+// Store is the part of the dao that the cache needs.
+type Store interface {
+	GetFeatureList1(conditions map[string]interface{}) ([]*model.Feature, error)
 }
 
-func NewCache() *Cache {
-	cache := &Cache{featureMap: atomic.Pointer[Namespace2ID2Feature]{}, dao: dao.NewDao()}
+type Cache struct {
+	featureMap atomic.Pointer[Namespace2ID2Feature]
+	store      Store
+}
+
+// NewCache loads the features once before it returns, so Get is safe to call
+// right away. After that it refreshes them in the background.
+func NewCache(store Store) (*Cache, error) {
+	cache := &Cache{store: store}
+	if err := cache.Load(); err != nil {
+		return nil, err
+	}
 	go cache.memoryFlush()
-	return cache
+	return cache, nil
+}
+
+// Load replaces the cached features with the valid features in the store.
+func (c *Cache) Load() error {
+	features, err := c.store.GetFeatureList1(map[string]interface{}{"valid": true})
+	if err != nil {
+		return err
+	}
+	c.UpdateFromFeatures(features)
+	return nil
 }
 
 func (c *Cache) Get() Namespace2ID2Feature {
@@ -35,7 +53,7 @@ func (c *Cache) Update(featureMap Namespace2ID2Feature) {
 func (c *Cache) UpdateFromFeatures(features []*model.Feature) {
 	featureMap := make(Namespace2ID2Feature)
 	for _, feature := range features {
-		feature.Seed = murmur3.Sum32([]byte(feature.Key))
+		feature.Seed = hash.Sum32(feature.Key, 0)
 		c.fillWhitelistAndBlacklist(feature)
 		if _, ok := featureMap[feature.Namespace]; !ok {
 			featureMap[feature.Namespace] = make(map[uint64]*model.Feature)
@@ -64,11 +82,8 @@ func (c *Cache) fillWhitelistAndBlacklist(feature *model.Feature) {
 func (c *Cache) memoryFlush() {
 	for {
 		time.Sleep(time.Second)
-		features, err := c.dao.GetFeatureList1(map[string]interface{}{"valid": true})
-		if err != nil {
+		if err := c.Load(); err != nil {
 			logger.Logger.Errorf("get feature list failed: %v", err)
-			continue
 		}
-		c.UpdateFromFeatures(features)
 	}
 }
